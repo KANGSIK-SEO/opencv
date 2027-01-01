@@ -34,7 +34,8 @@
 모든 클래스와 메소드에는 `""` 형태의 역할 독스트링과 호어 논리 기호 계약(`@symbolic_contract`)이 적용되어 있습니다.
 
 ### 2.1 `tracker.py`
-- **`compute_iou(boxA, boxB)`**: 두 바운딩 박스 `(x, y, w, h)` 간의 교집합 대비 합집합 비율(IoU)을 계산하는 함수
+- **`compute_iou(box_a, box_b)`**: 두 바운딩 박스 `(x, y, w, h)` 간의 교집합 대비 합집합 비율(IoU)을 계산하는 함수
+- **`_find_free_column(cost, u, v, p, way)`**: Hungarian 알고리즘에서 한 행이 배정될 빈 열을 찾으며 쌍대 변수와 경로를 갱신하는 내부 함수
 - **`hungarian_algorithm_numpy(cost_matrix)`**: **[보너스 과제 1]** `scipy` 없이 순수 NumPy만으로 구현한 Hungarian(Kuhn-Munkres) 전역 최소 비용 1:1 할당 함수
 - **`class SingleKalmanFilter`**: **[보너스 과제 4]** `cv2.KalmanFilter(4, 2)`를 활용하여 단일 객체의 2차원 위치와 속도 `[x, y, vx, vy]^T`를 추정·예측하는 클래스
   - `__init__(self, init_x, init_y)`: 초기 중심점 좌표로 칼만 필터의 상태 행렬과 공분산 행렬을 초기화하는 메소드
@@ -46,6 +47,9 @@
   - `register(self, bbox)`: 새로운 객체를 등록하고 고유 ID를 부여하는 메소드
   - `deregister(self, object_id)`: 일정 프레임(`max_disappeared`) 이상 미등장한 객체 ID를 삭제하는 메소드
   - `_compute_distance_matrix(self, object_ids, input_centroids)`: 기존 객체 위치(또는 칼만 필터 예측 위치)와 현재 검출 중심점 간 유클리드 거리 행렬을 계산하는 메소드
+  - `_mark_all_disappeared(self)`: 검출이 없는 프레임에서 모든 객체의 미검출 횟수를 늘리고 한도를 넘긴 객체를 삭제하는 메소드
+  - `_match_objects(self, object_ids, bboxes, input_centroids)`: 설정된 모드에 맞는 매칭 메소드를 골라 짝 목록을 구하는 메소드 (`_match_by_iou`, `_match_by_hungarian`, `_match_by_greedy`)
+  - `_update_matched_object(self, obj_id, bbox, centroid)`: 짝을 찾은 객체의 위치, 박스, 궤적을 새 검출값으로 바꾸는 메소드
   - `update(self, bboxes)`: 현재 프레임 바운딩 박스 리스트를 입력받아 ID 매칭, 궤적 갱신, 신규 등록, 소실 삭제를 수행하는 메인 메소드
   - `_build_output(self)`: 현재 추적 중인 모든 객체의 상태 정보를 표준화된 딕셔너리로 반환하는 메소드
 
@@ -58,16 +62,26 @@
   - `mouse_callback(self, event, x, y, flags, param)`: OpenCV 창에서 마우스 드래그로 침입 감지 사각형을 실시간 갱신하는 콜백 메소드
   - `check_and_log(self, frame_idx, tracked_objects)`: 객체 중심점이 침입 감지 구역 내에 들어왔는지 확인하고 로그를 기록하는 메소드
 - **`ensure_default_target_image(video_path, target_path)`**: 영상의 첫 프레임에서 기준 신발 물체 영역을 타겟 이미지로 추출·저장하는 함수
+- **`_blur_gray(frame)`**: 프레임을 회색조로 바꾸고 흐리게 하는 내부 함수
+- **`clean_foreground_mask(fg_mask)`**: 모폴로지 연산(열림, 닫힘)으로 전경 마스크를 정리하는 함수 (`evaluate.py`에서도 사용)
+- **`_is_valid_detection_input(...)`**: `detect_moving_objects`의 사전조건을 확인하는 내부 함수
 - **`detect_moving_objects(frame, bg_subtractor, ref_gray, bg_method, learning_rate, min_area)`**: 배경 차분(`mog2` 또는 `absdiff`)과 모폴로지 연산(열림, 닫힘)을 적용하여 움직이는 객체의 바운딩 박스 리스트와 전경 마스크를 반환하는 함수
 - **`run_video_analysis(video_source, target_path, output_path, bg_method, learning_rate, match_mode, use_kalman, feature_method, min_area, headless)`**: 비디오 분석 파이프라인을 실행하고 결과 오버레이 영상 저장 및 정량 통계를 반환하는 함수
+  - 영상·창 준비와 정리: `_open_video`, `_frame_size`, `_create_writer`, `_default_intrusion_zone`, `_open_window`, `_close_video`
+  - 화면 그리기: `_draw_zone`, `_draw_target`, `_draw_tracked_objects`, `_draw_trajectory`, `_draw_messages`
+  - 기록: `_save_snapshot`, `_make_frame_log`
 - **`parse_args()`**: 명령행 인자(`--video`, `--target`, `--output`, `--bg-method`, `--learning-rate`, `--match-mode`, `--use-kalman`, `--feature-method`, `--min-area`, `--gui`)를 파싱하는 함수
 
 ### 2.3 `evaluate.py`
 - **`load_all_frames(video_path)`**: 비디오 파일의 모든 프레임을 읽어 리스트로 반환하는 함수
 - **`evaluate_feature_matching(frame0, target_path)`**: 5가지 조건(정면, 30도 회전, 60도 회전, 30% 가림, 50% 가림)에서 ORB와 SIFT의 특징점 매칭 성능을 측정하는 함수
+  - 내부 함수: `_rotate_image`, `_occlude_image`(조건 이미지 생성), `_create_detector`(추출기·매칭기 생성), `_match_keypoints`(매칭), `_save_matching_figure`(그림 저장)
 - **`evaluate_learning_rates(frames)`**: MOG2 배경 학습률(`0.001`, `0.01`, `0.05`)에 따른 동작 차이를 정량 측정하는 함수
+  - 내부 함수: `_detect_foreground`(전경 마스크와 박스 검출, `evaluate_tracking_scenarios`에서도 사용)
 - **`evaluate_tracking_scenarios(frames)`**: 4가지 상황(단일 객체 이동 10회, 두 객체 겹침 10회, 객체 일시 정지 5회, 조명 변화 5회) 총 30회 테스트의 ID Switch 및 추적 실패를 측정하는 함수
+  - 내부 함수: `_make_protocol_logs`(시나리오 표를 기록용 사전으로 변환)
 - **`evaluate_bonus_algorithms(frames)`**: 보너스 과제 4종 매칭 알고리즘의 ID Switch 및 추적 유지율 성능을 비교하는 함수
+  - 내부 함수: `_draw_method_bars`(막대그래프), `_write_bar_label`(막대 위 값 표시)
 - **`generate_keyframe_figure(output_video_path)`**: 생성된 추적 결과 비디오에서 핵심 6개 프레임을 추출하여 시각화하는 함수
 
 ### 2.4 `symbolic_verifier.py`
@@ -76,6 +90,7 @@
 - **`class SymbolicASTVerifier`**: AST 기반 코드 구문 무결성, 독스트링 존재 여부, 0 나눗셈 안전성 검증 클래스 (`__init__`, `verify_file`, `verify_all`)
 - **`class SymbolicMathAndTrackerProver`**: IoU 공리(`prove_iou_axioms`), Hungarian 전역 최적성(`prove_hungarian_optimality`), Tracker 상태 불변식(`prove_tracker_state_invariants`) 자동 증명 클래스
 - **`class SymbolicReadmeCodeConsistencyVerifier`**: 소스 코드(`tracker.py`, `main.py`, `evaluate.py`, `symbolic_verifier.py`, `pink_noise_evaluator.py`)의 모든 클래스·함수·CLI 옵션·정량 지표가 `README.md`와 100% 일치하는지 기호적으로 검증하는 클래스 (`__init__`, `verify_consistency`)
+  - 내부 함수: `_find_missing_names`(클래스·함수 이름 대조), `_find_missing_cli_flags`(CLI 옵션 대조), `_are_match_rates_documented`(매칭률 수치 대조)
 
 ### 2.5 `pink_noise_evaluator.py`
 - **`class PinkNoisePeerReviewEvaluator`**: 동료평가 대화 텍스트의 의미 유사도 궤적에서 핑크 노이즈($1/f$) 스케일링 지수를 분석하는 평가기 클래스

@@ -1,16 +1,20 @@
-"""
-symbolic_verifier.py - 기호 AI (Symbolic AI) 기반 코드 정적 분석, 수리·논리 불변식(Invariant) 및 코드-README 정합성 검증 엔진
+"""symbolic_verifier.py - 기호 AI (Symbolic AI) 기반 코드 검증 엔진.
+
+코드 정적 분석, 수리·논리 불변식(Invariant), 코드-README 정합성을 검증한다.
 
 역할:
 1. 기호 규칙 엔진 (Rule-Based AST Analyzer):
-   - Python AST(추상 구문 트리)를 기호적으로 파싱하여 모든 클래스/메소드의 독스트링("") 존재 여부,
-     미정의 식별자, 0 나눗셈 위험 수식, 반환 타입 정합성을 논리 규칙(Horn Clause)으로 검증한다.
+   - Python AST(추상 구문 트리)를 기호적으로 파싱하여 모든 클래스/메소드의
+     독스트링("") 존재 여부와 0으로 나누는 수식을 검사한다.
 2. 호어 논리 (Hoare Logic: {Precondition} Code {Postcondition}) 계약 검증:
-   - 거리 행렬, IoU 수식, Hungarian 최적 할당, 칼만 필터 행렬 차원, Tracker 상태 불변식을
-     기호적 제약조건(Symbolic Constraints)으로 검증하여 런타임 오류를 사전에 차단한다.
-3. 코드-문서(README.md / REPORT.md) 기호 정합성 검증 (SymbolicReadmeCodeConsistencyVerifier):
-   - 소스 코드의 AST에서 추출한 모든 클래스명, 함수/메소드명, CLI 옵션, 실험 결과(JSON)가
-     README.md 및 REPORT.md 문서와 100% 일치하는지 기호 논리로 대조·검증한다.
+   - 거리 행렬, IoU 수식, Hungarian 최적 할당, 칼만 필터 행렬 차원, Tracker
+     상태 불변식을 기호적 제약조건(Symbolic Constraints)으로 검증하여 런타임
+     오류를 사전에 차단한다.
+3. 코드-문서(README.md / REPORT.md) 기호 정합성 검증
+   (SymbolicReadmeCodeConsistencyVerifier):
+   - 소스 코드의 AST에서 추출한 모든 클래스명, 함수/메소드명, CLI 옵션,
+     실험 결과(JSON)가 README.md 및 REPORT.md 문서와 일치하는지
+     대조·검증한다.
 """
 
 import ast
@@ -18,15 +22,11 @@ import functools
 import itertools
 import json
 import os
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 
-class SymbolicContractError(
-    AssertionError
-):  # "기호 AI 계약(사전조건/사후조건/불변식) 위반 시 발생하는 예외 클래스"
-    """기호 AI 계약(사전조건/사후조건/불변식) 위반 시 발생하는 예외 클래스"""
-
-    pass
+class SymbolicContractError(AssertionError):
+    """기호 AI 계약(사전조건/사후조건/불변식) 위반 시 발생하는 예외."""
 
 
 def symbolic_contract(
@@ -35,9 +35,9 @@ def symbolic_contract(
     post: Callable[[Any], bool] = None,
     pre_msg: str = "Precondition violated",
     post_msg: str = "Postcondition violated",
-) -> Callable:  # "함수의 사전조건(Precondition)과 사후조건(Postcondition)을 기호 논리로 검증하는 데코레이터 생성 함수"
-    """
-    [기호 AI 데코레이터] 메소드/함수의 호어 논리 삼중항 {P} f {Q}을 검증하고 역할을 명시하는 데코레이터
+) -> Callable:
+    """[기호 AI 데코레이터] 함수의 호어 논리 계약 {P} f {Q}를 검증한다.
+
     - role: 함수/메소드의 역할 설명 문자열 ("")
     - pre : 입력 인자에 대한 기호 사전조건 P(args)
     - post: 반환값에 대한 기호 사후조건 Q(result)
@@ -45,23 +45,23 @@ def symbolic_contract(
 
     def decorator(
         func: Callable,
-    ) -> Callable:  # "대상 함수에 기호 AI 역할 메타데이터와 계약 검증 래퍼를 결합하는 내부 데코레이터 함수"
-        """대상 함수에 역할 설명과 호어 논리 사전/사후 조건 검사기를 부착하는 내부 함수"""
+    ) -> Callable:
+        """대상 함수에 역할 설명과 사전/사후 조건 검사기를 붙인다."""
         func.__symbolic_role__ = role
 
         @functools.wraps(func)
-        def wrapper(
-            *args: Any, **kwargs: Any
-        ) -> Any:  # "함수 호출 전 사전조건(P)을 검사하고 실행 후 사후조건(Q)을 검증하는 실행 래퍼 함수"
-            """함수 실행 전후에 사전조건(pre)과 사후조건(post)을 실제로 평가하는 래퍼 함수"""
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            """실행 전에 사전조건을, 실행 후에 사후조건을 검사한다."""
             if pre is not None and not pre(*args, **kwargs):
                 raise SymbolicContractError(
-                    f"[Symbolic AI Precondition Failure] {func.__qualname__} ({role}): {pre_msg}"
+                    f"[Symbolic AI Precondition Failure] {func.__qualname__} "
+                    f"({role}): {pre_msg}"
                 )
             result = func(*args, **kwargs)
             if post is not None and not post(result):
                 raise SymbolicContractError(
-                    f"[Symbolic AI Postcondition Failure] {func.__qualname__} ({role}): {post_msg}"
+                    f"[Symbolic AI Postcondition Failure] {func.__qualname__} "
+                    f"({role}): {post_msg}"
                 )
             return result
 
@@ -70,22 +70,16 @@ def symbolic_contract(
     return decorator
 
 
-class SymbolicASTVerifier:  # "AST(추상 구문 트리) 기반 기호 AI 코드 구조 및 안전성 검증 클래스"
-    """AST(추상 구문 트리) 기반 기호 AI 코드 구조 및 안전성 검증 클래스"""
+class SymbolicASTVerifier:
+    """AST(추상 구문 트리)로 코드 구조와 안전성을 검증하는 클래스."""
 
-    def __init__(
-        self, target_files: List[str]
-    ):  # "검증 대상 Python 소스 파일 경로 리스트를 초기화하는 생성자 메소드"
-        """검증 대상 Python 소스 파일 경로 리스트를 초기화하는 생성자 메소드"""
+    def __init__(self, target_files: List[str]):
+        """검증 대상 Python 소스 파일 경로 목록을 저장한다."""
         self.target_files = target_files
         self.findings: List[Dict[str, Any]] = []
 
-    def verify_file(
-        self, filepath: str
-    ) -> Dict[
-        str, Any
-    ]:  # "단일 Python 파일을 AST로 파싱하여 구문 오류, 독스트링, 기호 규칙을 검증하는 메소드"
-        """단일 Python 파일을 AST로 파싱하여 구문 오류, 독스트링, 기호 규칙을 검증하는 메소드"""
+    def verify_file(self, filepath: str) -> Dict[str, Any]:
+        """파일 하나의 구문, 독스트링 누락, 0 나눗셈을 검사한다."""
         with open(filepath, "r", encoding="utf-8") as f:
             source = f.read()
 
@@ -139,26 +133,28 @@ class SymbolicASTVerifier:  # "AST(추상 구문 트리) 기반 기호 AI 코드
 
     def verify_all(
         self,
-    ) -> List[
-        Dict[str, Any]
-    ]:  # "등록된 모든 Python 파일에 대해 기호 AST 검증을 일괄 수행하는 메소드"
-        """등록된 모든 Python 파일에 대해 기호 AST 검증을 일괄 수행하는 메소드"""
+    ) -> List[Dict[str, Any]]:
+        """등록된 모든 Python 파일을 검사하고 결과 목록을 반환한다."""
         self.findings.clear()
         for fp in self.target_files:
             self.verify_file(fp)
         return self.findings
 
 
-class SymbolicMathAndTrackerProver:  # "객체 추적 알고리즘의 수학적 공리(Axiom)와 상태 불변식(State Invariant)을 증명·검증하는 기호 AI 클래스"
-    """객체 추적 알고리즘의 수학적 공리(Axiom)와 상태 불변식(State Invariant)을 증명·검증하는 기호 AI 클래스"""
+class SymbolicMathAndTrackerProver:
+    """추적 알고리즘의 수학적 성질을 예제 입력으로 확인하는 클래스.
+
+    수학적 공리(Axiom)와 상태 불변식(State Invariant)이 지켜지는지 검사한다.
+    """
 
     @staticmethod
     def prove_iou_axioms(
         compute_iou_fn: Callable,
-    ) -> Dict[
-        str, bool
-    ]:  # "IoU 함수의 수학적 공리(비음수성, 상한 1, 반사성, 대칭성, 무교차 0)를 기호적으로 검증하는 메소드"
-        """IoU 함수의 수학적 공리(비음수성, 상한 1, 반사성, 대칭성, 무교차 0)를 기호적으로 검증하는 메소드"""
+    ) -> Dict[str, bool]:
+        """IoU 함수가 지켜야 할 수학적 성질을 검사한다.
+
+        0~1 범위, 반사성, 대칭성, 겹치지 않을 때 0인지를 확인한다.
+        """
         test_boxes = [
             (10, 20, 100, 150),
             (40, 50, 100, 150),
@@ -171,9 +167,9 @@ class SymbolicMathAndTrackerProver:  # "객체 추적 알고리즘의 수학적 
         disjoint_ok = compute_iou_fn((0, 0, 50, 50), (100, 100, 50, 50)) == 0.0
 
         for b1 in test_boxes:
-            if b1[2] > 0 and b1[3] > 0:
-                if abs(compute_iou_fn(b1, b1) - 1.0) > 1e-9:
-                    reflexive_ok = False
+            has_area = b1[2] > 0 and b1[3] > 0
+            if has_area and abs(compute_iou_fn(b1, b1) - 1.0) > 1e-9:
+                reflexive_ok = False
             for b2 in test_boxes:
                 val12 = compute_iou_fn(b1, b2)
                 val21 = compute_iou_fn(b2, b1)
@@ -196,10 +192,11 @@ class SymbolicMathAndTrackerProver:  # "객체 추적 알고리즘의 수학적 
     @staticmethod
     def prove_hungarian_optimality(
         hungarian_fn: Callable,
-    ) -> Dict[
-        str, bool
-    ]:  # "순수 NumPy Hungarian 알고리즘이 모든 순열(Permutation) 대비 전역 최소 비용 해를 찾는지 완전 탐색 증명하는 메소드"
-        """순수 NumPy Hungarian 알고리즘이 모든 순열(Permutation) 대비 전역 최소 비용 해를 찾는지 기호적으로 완전 탐색 증명하는 메소드"""
+    ) -> Dict[str, bool]:
+        """Hungarian 결과가 전역 최소 비용인지 검사한다.
+
+        모든 순열(Permutation)의 비용을 계산해 가장 작은 값과 비교한다.
+        """
         import numpy as np
 
         rng = np.random.default_rng(42)
@@ -244,10 +241,11 @@ class SymbolicMathAndTrackerProver:  # "객체 추적 알고리즘의 수학적 
     @staticmethod
     def prove_tracker_state_invariants(
         tracker_cls: type,
-    ) -> Dict[
-        str, bool
-    ]:  # "Tracker 클래스가 등록·갱신·겹침·소멸 전 과정에서 상태 불변식(State Invariant)을 유지하는지 검증하는 메소드"
-        """Tracker 클래스가 등록·갱신·겹침·소멸 전 과정에서 상태 불변식(State Invariant)을 유지하는지 검증하는 메소드"""
+    ) -> Dict[str, bool]:
+        """Tracker가 상태 불변식(State Invariant)을 지키는지 검사한다.
+
+        매칭 모드와 칼만 필터 조합마다 등록·갱신·겹침·소멸 과정을 실행한다.
+        """
         invariants_hold = True
         for mode in ["greedy", "hungarian", "iou"]:
             for use_kf in [False, True]:
@@ -301,8 +299,88 @@ BASE_DIR = (
 )
 
 
-class SymbolicReadmeCodeConsistencyVerifier:  # "소스 코드(AST)와 README.md/REPORT.md 문서의 기호적 일치성(클래스, 메소드, CLI 인자, 정량 수치)을 검증하는 클래스"
-    """소스 코드의 AST 심볼 테이블과 README.md / REPORT.md 문서 간의 일치성을 기호 논리로 검증하는 클래스"""
+# README.md에 명시되어 있어 실제로도 있어야 하는 파일 목록
+EXPECTED_FILES = [
+    "tracker.py",
+    "main.py",
+    "evaluate.py",
+    "symbolic_verifier.py",
+    "README.md",
+    "REPORT.md",
+    "opencv_vs_cnn.MOV",
+    "IMG_0591.MOV",
+    "target.png",
+    "output_tracked.mp4",
+    "intrusion_log.txt",
+    "evaluation_results.json",
+    "fig1_tracking_keyframes.png",
+    "fig2_learning_rate_comparison.png",
+    "fig3_feature_matching_conditions.png",
+    "fig4_bonus_comparison.png",
+    "pink_noise_evaluator.py",
+    "PEER_REVIEW_GUIDE.md",
+    "fig5_peer_review_pink_noise.png",
+]
+
+
+def _find_missing_names(
+    tree: ast.Module, fname: str, readme_text: str
+) -> Tuple[List[str], List[str]]:
+    """README에 없는 클래스 이름과 함수·메소드 이름을 찾는다."""
+    classes: List[str] = []
+    methods: List[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            if node.name not in readme_text:
+                classes.append(f"{fname}:{node.name}")
+            for sub in node.body:
+                if (
+                    isinstance(sub, ast.FunctionDef)
+                    and sub.name not in readme_text
+                ):
+                    methods.append(f"{fname}:{node.name}.{sub.name}")
+        elif (
+            isinstance(node, ast.FunctionDef) and node.name not in readme_text
+        ):
+            methods.append(f"{fname}:{node.name}")
+    return classes, methods
+
+
+def _find_missing_cli_flags(tree: ast.Module, readme_text: str) -> List[str]:
+    """add_argument("--...") 옵션 중 README에 없는 것을 찾는다."""
+    missing_flags: List[str] = []
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_argument"
+        ):
+            continue
+        for arg in node.args:
+            if (
+                isinstance(arg, ast.Constant)
+                and isinstance(arg.value, str)
+                and arg.value.startswith("--")
+                and arg.value not in readme_text
+            ):
+                missing_flags.append(arg.value)
+    return missing_flags
+
+
+def _are_match_rates_documented(
+    eval_data: Dict[str, Any], readme_text: str, report_text: str
+) -> bool:
+    """ORB·SIFT 매칭률이 README와 REPORT 양쪽에 모두 있는지 확인한다."""
+    for method_key in ["ORB", "SIFT"]:
+        for row in eval_data["feature_matching"][method_key]:
+            rate_str = f"{row['match_rate']}%"
+            if rate_str not in readme_text or rate_str not in report_text:
+                return False
+    return True
+
+
+class SymbolicReadmeCodeConsistencyVerifier:
+    """소스 코드와 README.md / REPORT.md의 일치성을 검증하는 클래스."""
 
     def __init__(
         self,
@@ -312,8 +390,8 @@ class SymbolicReadmeCodeConsistencyVerifier:  # "소스 코드(AST)와 README.md
         eval_json_path: str = os.path.join(
             BASE_DIR, "evaluation_results.json"
         ),
-    ):  # "검증 대상 코드 파일 리스트와 README.md, REPORT.md, 평가 JSON 파일 경로를 초기화하는 생성자 메소드"
-        """코드 파일 경로들과 문서 경로를 초기화하는 생성자 메소드"""
+    ):
+        """코드 파일 경로들과 문서 경로를 초기화한다."""
         self.code_files = code_files
         self.readme_path = readme_path
         self.report_path = report_path
@@ -322,10 +400,11 @@ class SymbolicReadmeCodeConsistencyVerifier:  # "소스 코드(AST)와 README.md
 
     def verify_consistency(
         self,
-    ) -> Dict[
-        str, Any
-    ]:  # "코드에서 추출한 클래스·메소드·CLI 옵션·정량 수치 기호가 README.md 및 REPORT.md에 모두 정확히 기술되어 있는지 검증하는 메소드"
-        """코드 AST 심볼(클래스, 함수/메소드, CLI 인자) 및 정량 지표가 README.md에 정확히 반영되어 있는지 검증하는 메소드"""
+    ) -> Dict[str, Any]:
+        """코드의 이름과 측정값이 문서에 있는지 검증한다.
+
+        클래스, 함수/메소드, CLI 인자, 파일 존재 여부, 정량 지표를 확인한다.
+        """
         with open(self.readme_path, "r", encoding="utf-8") as f:
             readme_text = f.read()
         with open(self.report_path, "r", encoding="utf-8") as f:
@@ -335,89 +414,37 @@ class SymbolicReadmeCodeConsistencyVerifier:  # "소스 코드(AST)와 README.md
         missing_methods_in_readme: List[str] = []
         missing_cli_flags_in_readme: List[str] = []
 
-        # 1. 각 코드 파일의 AST에서 최상위 클래스와 메소드/함수 및 CLI 옵션 추출 후 README 존재 여부 대조
+        # 1. 각 코드 파일의 AST에서 최상위 클래스와 메소드/함수 및 CLI 옵션
+        #    추출 후 README 존재 여부 대조
         for fp in self.code_files:
             with open(fp, "r", encoding="utf-8") as f:
                 tree = ast.parse(f.read(), filename=fp)
 
-            for node in tree.body:
-                if isinstance(node, ast.ClassDef):
-                    if node.name not in readme_text:
-                        missing_classes_in_readme.append(
-                            f"{os.path.basename(fp)}:{node.name}"
-                        )
-                    for sub in node.body:
-                        if isinstance(sub, ast.FunctionDef):
-                            if sub.name not in readme_text:
-                                missing_methods_in_readme.append(
-                                    f"{os.path.basename(fp)}:{node.name}.{sub.name}"
-                                )
-                elif isinstance(node, ast.FunctionDef):
-                    if node.name not in readme_text:
-                        missing_methods_in_readme.append(
-                            f"{os.path.basename(fp)}:{node.name}"
-                        )
-
-            # main.py 내 argparse.add_argument("--...") 플래그 추출 및 대조
-            if os.path.basename(fp) == "main.py":
-                for node in ast.walk(tree):
-                    if (
-                        isinstance(node, ast.Call)
-                        and isinstance(node.func, ast.Attribute)
-                        and node.func.attr == "add_argument"
-                    ):
-                        for arg in node.args:
-                            if (
-                                isinstance(arg, ast.Constant)
-                                and isinstance(arg.value, str)
-                                and arg.value.startswith("--")
-                            ):
-                                if arg.value not in readme_text:
-                                    missing_cli_flags_in_readme.append(
-                                        arg.value
-                                    )
+            fname = os.path.basename(fp)
+            classes, methods = _find_missing_names(tree, fname, readme_text)
+            missing_classes_in_readme.extend(classes)
+            missing_methods_in_readme.extend(methods)
+            if fname == "main.py":
+                missing_cli_flags_in_readme.extend(
+                    _find_missing_cli_flags(tree, readme_text)
+                )
 
         # 2. README.md에 명시된 핵심 파일들이 실제 디스크에 존재하는지 검증
-        expected_files = [
-            "tracker.py",
-            "main.py",
-            "evaluate.py",
-            "symbolic_verifier.py",
-            "README.md",
-            "REPORT.md",
-            "opencv_vs_cnn.MOV",
-            "IMG_0591.MOV",
-            "target.png",
-            "output_tracked.mp4",
-            "intrusion_log.txt",
-            "evaluation_results.json",
-            "fig1_tracking_keyframes.png",
-            "fig2_learning_rate_comparison.png",
-            "fig3_feature_matching_conditions.png",
-            "fig4_bonus_comparison.png",
-            "pink_noise_evaluator.py",
-            "PEER_REVIEW_GUIDE.md",
-            "fig5_peer_review_pink_noise.png",
-        ]
         missing_files = [
             fname
-            for fname in expected_files
+            for fname in EXPECTED_FILES
             if not os.path.exists(os.path.join(self.base_dir, fname))
         ]
 
-        # 3. evaluation_results.json의 정량 수치와 README.md / REPORT.md 표 수치 일치 여부 검증
+        # 3. evaluation_results.json의 정량 수치와 README.md / REPORT.md 표
+        #    수치 일치 여부 검증
         metrics_consistent = True
         if os.path.exists(self.eval_json_path):
             with open(self.eval_json_path, "r", encoding="utf-8") as f:
                 eval_data = json.load(f)
-            for method_key in ["ORB", "SIFT"]:
-                for row in eval_data["feature_matching"][method_key]:
-                    rate_str = f"{row['match_rate']}%"
-                    if (
-                        rate_str not in readme_text
-                        or rate_str not in report_text
-                    ):
-                        metrics_consistent = False
+            metrics_consistent = _are_match_rates_documented(
+                eval_data, readme_text, report_text
+            )
 
         all_passed = (
             len(missing_classes_in_readme) == 0
@@ -463,7 +490,9 @@ if __name__ == "__main__":
     print("=== [Symbolic AI Verification Report] ===")
     for r in ast_reports:
         print(
-            f"AST Check [{r['file']}]: passed={r['passed']}, classes={r['classes_count']}, funcs={r['functions_count']}, missing_docs={r['missing_docstrings']}"
+            f"AST Check [{r['file']}]: passed={r['passed']}, "
+            f"classes={r['classes_count']}, funcs={r['functions_count']}, "
+            f"missing_docs={r['missing_docstrings']}"
         )
     print("IoU Axioms Proof            :", iou_proof)
     print("Hungarian Optimality Proof  :", hungarian_proof)

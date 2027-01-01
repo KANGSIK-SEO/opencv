@@ -34,7 +34,8 @@ Based on real footage shot directly by the user ([opencv_vs_cnn.MOV](file:///con
 All classes and methods have role docstrings in the form `""` and symbolic Hoare-logic contracts (`@symbolic_contract`) applied to them.
 
 ### 2.1 `tracker.py`
-- **`compute_iou(boxA, boxB)`**: A function that computes the Intersection-over-Union (IoU) ratio between two bounding boxes `(x, y, w, h)`
+- **`compute_iou(box_a, box_b)`**: A function that computes the Intersection-over-Union (IoU) ratio between two bounding boxes `(x, y, w, h)`
+- **`_find_free_column(cost, u, v, p, way)`**: An internal function of the Hungarian algorithm that finds a free column for one row while updating the dual variables and the path
 - **`hungarian_algorithm_numpy(cost_matrix)`**: **[Bonus Task 1]** A Hungarian (Kuhn-Munkres) global-minimum-cost 1:1 assignment function implemented purely with NumPy, with no `scipy` dependency
 - **`class SingleKalmanFilter`**: **[Bonus Task 4]** A class that uses `cv2.KalmanFilter(4, 2)` to estimate and predict the 2D position and velocity `[x, y, vx, vy]^T` of a single object
   - `__init__(self, init_x, init_y)`: A method that initializes the Kalman filter's state matrix and covariance matrix from the initial center-point coordinates
@@ -46,6 +47,9 @@ All classes and methods have role docstrings in the form `""` and symbolic Hoare
   - `register(self, bbox)`: A method that registers a new object and assigns it a unique ID
   - `deregister(self, object_id)`: A method that removes an object ID that has not appeared for more than `max_disappeared` frames
   - `_compute_distance_matrix(self, object_ids, input_centroids)`: A method that computes the Euclidean distance matrix between existing object positions (or Kalman-filter-predicted positions) and the current frame's detected center points
+  - `_mark_all_disappeared(self)`: A method that raises every object's missing count on a frame with no detections and removes objects over the limit
+  - `_match_objects(self, object_ids, bboxes, input_centroids)`: A method that picks the matching method for the configured mode and returns the pairs (`_match_by_iou`, `_match_by_hungarian`, `_match_by_greedy`)
+  - `_update_matched_object(self, obj_id, bbox, centroid)`: A method that updates a matched object's position, box, and trajectory with the new detection
   - `update(self, bboxes)`: The main method that takes the current frame's list of bounding boxes and performs ID matching, trajectory updates, new registrations, and deregistration of disappeared objects
   - `_build_output(self)`: A method that returns the state information of all currently tracked objects as a standardized dictionary
 
@@ -58,16 +62,26 @@ All classes and methods have role docstrings in the form `""` and symbolic Hoare
   - `mouse_callback(self, event, x, y, flags, param)`: A callback method that updates the intrusion detection rectangle in real time via mouse dragging in the OpenCV window
   - `check_and_log(self, frame_idx, tracked_objects)`: A method that checks whether an object's center point has entered the intrusion detection zone and logs it
 - **`ensure_default_target_image(video_path, target_path)`**: A function that extracts and saves the reference shoe object region from the video's first frame as the target image
+- **`_blur_gray(frame)`**: An internal function that converts a frame to grayscale and blurs it
+- **`clean_foreground_mask(fg_mask)`**: A function that cleans the foreground mask with morphological operations (opening, closing); also used by `evaluate.py`
+- **`_is_valid_detection_input(...)`**: An internal function that checks the precondition of `detect_moving_objects`
 - **`detect_moving_objects(frame, bg_subtractor, ref_gray, bg_method, learning_rate, min_area)`**: A function that applies background subtraction (`mog2` or `absdiff`) and morphological operations (opening, closing) to return a list of bounding boxes for moving objects and the foreground mask
 - **`run_video_analysis(video_source, target_path, output_path, bg_method, learning_rate, match_mode, use_kalman, feature_method, min_area, headless)`**: A function that runs the video analysis pipeline, saves the overlaid result video, and returns quantitative statistics
+  - Video and window setup and cleanup: `_open_video`, `_frame_size`, `_create_writer`, `_default_intrusion_zone`, `_open_window`, `_close_video`
+  - Drawing: `_draw_zone`, `_draw_target`, `_draw_tracked_objects`, `_draw_trajectory`, `_draw_messages`
+  - Logging: `_save_snapshot`, `_make_frame_log`
 - **`parse_args()`**: A function that parses command-line arguments (`--video`, `--target`, `--output`, `--bg-method`, `--learning-rate`, `--match-mode`, `--use-kalman`, `--feature-method`, `--min-area`, `--gui`)
 
 ### 2.3 `evaluate.py`
 - **`load_all_frames(video_path)`**: A function that reads all frames of a video file and returns them as a list
 - **`evaluate_feature_matching(frame0, target_path)`**: A function that measures ORB and SIFT feature-point matching performance under 5 conditions (front-facing, 30-degree rotation, 60-degree rotation, 30% occlusion, 50% occlusion)
+  - Internal functions: `_rotate_image`, `_occlude_image` (build the test images), `_create_detector` (extractor and matcher), `_match_keypoints` (matching), `_save_matching_figure` (saves the figure)
 - **`evaluate_learning_rates(frames)`**: A function that quantitatively measures the behavioral differences caused by MOG2 background learning rates (`0.001`, `0.01`, `0.05`)
+  - Internal function: `_detect_foreground` (foreground mask and boxes; also used by `evaluate_tracking_scenarios`)
 - **`evaluate_tracking_scenarios(frames)`**: A function that measures ID switches and tracking failures across 4 situations (single object moving, 10 trials; two objects overlapping, 10 trials; object momentarily stationary, 5 trials; lighting change, 5 trials), 30 trials in total
+  - Internal function: `_make_protocol_logs` (turns the scenario tables into log dictionaries)
 - **`evaluate_bonus_algorithms(frames)`**: A function that compares the ID switch count and tracking-retention performance of the 4 bonus matching algorithms
+  - Internal functions: `_draw_method_bars` (bar chart), `_write_bar_label` (value above a bar)
 - **`generate_keyframe_figure(output_video_path)`**: A function that extracts 6 key frames from the generated tracking result video and visualizes them
 
 ### 2.4 `symbolic_verifier.py`
@@ -76,6 +90,7 @@ All classes and methods have role docstrings in the form `""` and symbolic Hoare
 - **`class SymbolicASTVerifier`**: A class that verifies AST-based code syntactic integrity, docstring presence, and division-by-zero safety (`__init__`, `verify_file`, `verify_all`)
 - **`class SymbolicMathAndTrackerProver`**: A class that automatically proves IoU axioms (`prove_iou_axioms`), Hungarian global optimality (`prove_hungarian_optimality`), and Tracker state invariants (`prove_tracker_state_invariants`)
 - **`class SymbolicReadmeCodeConsistencyVerifier`**: A class that symbolically verifies that all classes, functions, CLI options, and quantitative metrics in the source code (`tracker.py`, `main.py`, `evaluate.py`, `symbolic_verifier.py`, `pink_noise_evaluator.py`) are 100% consistent with `README.md` (`__init__`, `verify_consistency`)
+  - Internal functions: `_find_missing_names` (class and function names), `_find_missing_cli_flags` (CLI options), `_are_match_rates_documented` (matching-rate figures)
 
 ### 2.5 `pink_noise_evaluator.py`
 - **`class PinkNoisePeerReviewEvaluator`**: An evaluator class that analyzes the pink-noise ($1/f$) scaling exponent in the semantic-similarity trajectory of peer-review conversation text
