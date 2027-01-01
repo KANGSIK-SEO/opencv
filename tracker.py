@@ -20,20 +20,32 @@ tracker.py - 고전적 컴퓨터 비전 기반 다중 객체 추적기 (Multi-Ob
 
 from collections import OrderedDict, deque
 from typing import Dict, List, Tuple
+
 import cv2
 import numpy as np
 
-from symbolic_verifier import symbolic_contract, SymbolicContractError
+from symbolic_verifier import SymbolicContractError, symbolic_contract
 
 
 @symbolic_contract(
     role="두 바운딩 박스(x, y, w, h) 간의 교집합 대비 합집합 비율(IoU)을 계산하는 함수",
-    pre=lambda boxA, boxB: len(boxA) == 4 and len(boxB) == 4 and boxA[2] >= 0 and boxA[3] >= 0 and boxB[2] >= 0 and boxB[3] >= 0,
+    pre=lambda boxA, boxB: (
+        len(boxA) == 4
+        and len(boxB) == 4
+        and boxA[2] >= 0
+        and boxA[3] >= 0
+        and boxB[2] >= 0
+        and boxB[3] >= 0
+    ),
     post=lambda res: isinstance(res, float) and (0.0 <= res <= 1.0 + 1e-9),
     pre_msg="바운딩 박스는 (x, y, w, h) 4원소 튜플이어야 하며 너비(w)와 높이(h)는 0 이상이어야 합니다.",
     post_msg="IoU 결과값은 반드시 [0.0, 1.0] 범위의 실수여야 합니다.",
 )
-def compute_iou(boxA: Tuple[int, int, int, int], boxB: Tuple[int, int, int, int]) -> float:  # "두 바운딩 박스 간의 중첩도(IoU)를 0~1 사이 실수로 계산하는 함수"
+def compute_iou(
+    boxA: Tuple[int, int, int, int], boxB: Tuple[int, int, int, int]
+) -> (
+    float
+):  # "두 바운딩 박스 간의 중첩도(IoU)를 0~1 사이 실수로 계산하는 함수"
     """두 바운딩 박스 (x, y, w, h) 간의 IoU(Intersection over Union)를 계산하는 함수"""
     # 교집합 사각형의 좌상단(xA, yA) 및 우하단(xB, yB) 좌표 계산
     xA = max(boxA[0], boxB[0])
@@ -62,12 +74,24 @@ def compute_iou(boxA: Tuple[int, int, int, int], boxB: Tuple[int, int, int, int]
 
 @symbolic_contract(
     role="scipy 없이 순수 NumPy만을 사용하여 비용 행렬의 전역 최적 1:1 할당 쌍을 구하는 Hungarian 알고리즘 함수",
-    pre=lambda cost_matrix: isinstance(cost_matrix, np.ndarray) and cost_matrix.ndim == 2 and np.all(np.isfinite(cost_matrix)),
-    post=lambda res: isinstance(res, list) and len({r for r, _ in res}) == len(res) and len({c for _, c in res}) == len(res),
+    pre=lambda cost_matrix: (
+        isinstance(cost_matrix, np.ndarray)
+        and cost_matrix.ndim == 2
+        and np.all(np.isfinite(cost_matrix))
+    ),
+    post=lambda res: (
+        isinstance(res, list)
+        and len({r for r, _ in res}) == len(res)
+        and len({c for _, c in res}) == len(res)
+    ),
     pre_msg="비용 행렬(cost_matrix)은 유한한 실수로 구성된 2차원 NumPy 배열이어야 합니다.",
     post_msg="할당 결과는 행과 열 인덱스가 각각 중복되지 않는 단사(1:1) 매칭 리스트여야 합니다.",
 )
-def hungarian_algorithm_numpy(cost_matrix: np.ndarray) -> List[Tuple[int, int]]:  # "순수 NumPy 기반 Hungarian(Kuhn-Munkres) 최적 할당 함수"
+def hungarian_algorithm_numpy(
+    cost_matrix: np.ndarray,
+) -> List[
+    Tuple[int, int]
+]:  # "순수 NumPy 기반 Hungarian(Kuhn-Munkres) 최적 할당 함수"
     """[보너스 과제 1] scipy 없이 순수 NumPy만으로 구현한 Hungarian Algorithm (전역 최소 비용 1:1 매칭 함수)"""
     # 빈 행렬이 입력된 경우 빈 매칭 리스트 반환
     if cost_matrix.size == 0:
@@ -149,7 +173,9 @@ def hungarian_algorithm_numpy(cost_matrix: np.ndarray) -> List[Tuple[int, int]]:
 class SingleKalmanFilter:  # "단일 객체의 2차원 위치(x, y)와 속도(vx, vy)를 추정·예측하는 칼만 필터 클래스"
     """[보너스 과제 4] cv2.KalmanFilter를 활용하여 단일 객체의 다음 프레임 위치를 예측하고 보정하는 클래스"""
 
-    def __init__(self, init_x: float, init_y: float):  # "초기 중심점 좌표(init_x, init_y)로 4차원 상태 칼만 필터를 초기화하는 생성자 메소드"
+    def __init__(
+        self, init_x: float, init_y: float
+    ):  # "초기 중심점 좌표(init_x, init_y)로 4차원 상태 칼만 필터를 초기화하는 생성자 메소드"
         """초기 중심점 좌표(init_x, init_y)로 칼만 필터의 상태 행렬과 공분산 행렬을 초기화하는 메소드"""
         # 4차원 상태 벡터 [x, y, vx, vy]^T 및 2차원 관측 벡터 [x, y]^T 설정
         self.kf = cv2.KalmanFilter(4, 2)
@@ -184,20 +210,38 @@ class SingleKalmanFilter:  # "단일 객체의 2차원 위치(x, y)와 속도(vx
 
     @symbolic_contract(
         role="칼만 필터의 상태 전이 모델을 통해 현재 프레임의 예상 중심점 (px, py)를 예측하는 메소드",
-        post=lambda res: isinstance(res, tuple) and len(res) == 2 and all(isinstance(v, int) for v in res),
+        post=lambda res: (
+            isinstance(res, tuple)
+            and len(res) == 2
+            and all(isinstance(v, int) for v in res)
+        ),
     )
-    def predict(self) -> Tuple[int, int]:  # "등속 운동 모델을 바탕으로 객체의 다음 위치(x, y)를 예측하는 메소드"
+    def predict(
+        self,
+    ) -> Tuple[
+        int, int
+    ]:  # "등속 운동 모델을 바탕으로 객체의 다음 위치(x, y)를 예측하는 메소드"
         """객체의 이전 상태와 속도를 기반으로 현재 프레임에서의 예상 중심점 좌표를 반환하는 메소드"""
         pred = self.kf.predict()
         return int(round(float(pred[0, 0]))), int(round(float(pred[1, 0])))
 
     @symbolic_contract(
         role="실제 검출된 중심점 좌표(x, y)를 관측값으로 입력받아 칼만 필터 상태를 보정(Update)하는 메소드",
-        post=lambda res: isinstance(res, tuple) and len(res) == 2 and all(isinstance(v, int) for v in res),
+        post=lambda res: (
+            isinstance(res, tuple)
+            and len(res) == 2
+            and all(isinstance(v, int) for v in res)
+        ),
     )
-    def correct(self, x: float, y: float) -> Tuple[int, int]:  # "실제 관측된 중심점(x, y)으로 칼만 필터 상태를 보정하는 메소드"
+    def correct(
+        self, x: float, y: float
+    ) -> Tuple[
+        int, int
+    ]:  # "실제 관측된 중심점(x, y)으로 칼만 필터 상태를 보정하는 메소드"
         """실제 관측된 중심점 (x, y)를 반영하여 칼만 필터의 상태 벡터(위치 및 속도)를 갱신하는 메소드"""
-        measurement = np.array([[np.float32(x)], [np.float32(y)]], dtype=np.float32)
+        measurement = np.array(
+            [[np.float32(x)], [np.float32(y)]], dtype=np.float32
+        )
         est = self.kf.correct(measurement)
         return int(round(float(est[0, 0]))), int(round(float(est[1, 0])))
 
@@ -224,7 +268,9 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
         # ID별 현재 중심점 (cx, cy), 바운딩 박스 (x, y, w, h), 미검출 프레임 수, 이동 궤적(deque) 저장소
         self.objects: "OrderedDict[int, Tuple[int, int]]" = OrderedDict()
-        self.bboxes: "OrderedDict[int, Tuple[int, int, int, int]]" = OrderedDict()
+        self.bboxes: "OrderedDict[int, Tuple[int, int, int, int]]" = (
+            OrderedDict()
+        )
         self.disappeared: "OrderedDict[int, int]" = OrderedDict()
         self.trajectories: "OrderedDict[int, deque]" = OrderedDict()
 
@@ -242,9 +288,13 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
         # 기호 AI 사전 검증: 허용된 매칭 모드인지 확인
         if self.mode not in ("greedy", "hungarian", "iou"):
-            raise SymbolicContractError(f"지원하지 않는 매칭 모드입니다: {self.mode}")
+            raise SymbolicContractError(
+                f"지원하지 않는 매칭 모드입니다: {self.mode}"
+            )
 
-    def _assert_symbolic_invariants(self) -> None:  # "기호 AI(Symbolic AI) 상태 불변식을 검사하여 내부 데이터 구조의 무결성을 보장하는 메소드"
+    def _assert_symbolic_invariants(
+        self,
+    ) -> None:  # "기호 AI(Symbolic AI) 상태 불변식을 검사하여 내부 데이터 구조의 무결성을 보장하는 메소드"
         """[기호 AI 불변식 검증] Tracker 내부 사전들의 키 집합 일치성 및 미검출 카운터 경계 조건을 검증하는 메소드"""
         keys_obj = set(self.objects.keys())
         keys_box = set(self.bboxes.keys())
@@ -264,14 +314,18 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
                     f"ID {oid}의 disappeared 카운터({d_cnt})가 허용 범위 [0, {self.max_disappeared}]를 벗어났습니다."
                 )
             if len(self.trajectories[oid]) == 0:
-                raise SymbolicContractError(f"ID {oid}의 이동 궤적(trajectory)이 비어 있습니다.")
+                raise SymbolicContractError(
+                    f"ID {oid}의 이동 궤적(trajectory)이 비어 있습니다."
+                )
 
     @symbolic_contract(
         role="새로 감지된 바운딩 박스에 새로운 고유 ID를 부여하고 상태 사전에 등록하는 메소드",
         pre=lambda self, bbox: len(bbox) == 4 and bbox[2] > 0 and bbox[3] > 0,
         post=lambda res: isinstance(res, int) and res >= 1,
     )
-    def register(self, bbox: Tuple[int, int, int, int]) -> int:  # "신규 등장 객체에 고유 ID를 부여하고 초기 중심점과 궤적을 등록하는 메소드"
+    def register(
+        self, bbox: Tuple[int, int, int, int]
+    ) -> int:  # "신규 등장 객체에 고유 ID를 부여하고 초기 중심점과 궤적을 등록하는 메소드"
         """새로운 객체를 등록하고 고유 ID를 부여하는 메소드"""
         x, y, w, h = bbox
         cx = int(round(x + w / 2.0))
@@ -297,7 +351,11 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
         role="일정 프레임 이상 미검출된 객체의 ID와 관련 상태 데이터를 모든 사전에서 완전히 삭제하는 메소드",
         pre=lambda self, object_id: object_id in self.objects,
     )
-    def deregister(self, object_id: int) -> None:  # "장기간 미등장 객체의 ID와 궤적 정보를 메모리에서 삭제하는 메소드"
+    def deregister(
+        self, object_id: int
+    ) -> (
+        None
+    ):  # "장기간 미등장 객체의 ID와 궤적 정보를 메모리에서 삭제하는 메소드"
         """일정 프레임 이상 등장하지 않은 객체 ID를 삭제하는 메소드"""
         del self.objects[object_id]
         del self.bboxes[object_id]
@@ -309,8 +367,16 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
     @symbolic_contract(
         role="기존 추적 객체들의 중심점(또는 칼만 예측 위치)과 현재 프레임 검출 중심점들 간의 유클리드 거리 행렬을 계산하는 메소드",
-        pre=lambda self, object_ids, input_centroids: len(object_ids) > 0 and input_centroids.ndim == 2 and input_centroids.shape[1] == 2,
-        post=lambda res: isinstance(res, np.ndarray) and res.ndim == 2 and np.all(res >= 0.0),
+        pre=lambda self, object_ids, input_centroids: (
+            len(object_ids) > 0
+            and input_centroids.ndim == 2
+            and input_centroids.shape[1] == 2
+        ),
+        post=lambda res: (
+            isinstance(res, np.ndarray)
+            and res.ndim == 2
+            and np.all(res >= 0.0)
+        ),
     )
     def _compute_distance_matrix(
         self,
@@ -335,12 +401,17 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
     @symbolic_contract(
         role="현재 프레임의 검출 바운딩 박스 리스트를 입력받아 ID 매칭, 궤적 갱신, 신규 등록, 소실 삭제를 수행하는 메인 추적 메소드",
-        pre=lambda self, bboxes: isinstance(bboxes, list) and all(len(b) == 4 and b[2] > 0 and b[3] > 0 for b in bboxes),
+        pre=lambda self, bboxes: (
+            isinstance(bboxes, list)
+            and all(len(b) == 4 and b[2] > 0 and b[3] > 0 for b in bboxes)
+        ),
         post=lambda res: isinstance(res, dict),
     )
     def update(
         self, bboxes: List[Tuple[int, int, int, int]]
-    ) -> Dict[int, Dict[str, object]]:  # "매 프레임 검출된 객체 박스들을 기존 ID와 매칭하고 추적 상태를 갱신하여 반환하는 핵심 메소드"
+    ) -> Dict[
+        int, Dict[str, object]
+    ]:  # "매 프레임 검출된 객체 박스들을 기존 ID와 매칭하고 추적 상태를 갱신하여 반환하는 핵심 메소드"
         """현재 프레임에서 검출된 바운딩 박스 리스트를 입력받아 객체 ID 매칭 및 상태 갱신을 수행하는 메소드"""
         # 1. 현재 프레임에 감지된 객체가 하나도 없는 경우: 모든 기존 객체의 disappeared 카운터 1 증가
         if len(bboxes) == 0:
@@ -374,8 +445,12 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
         if self.mode == "iou":
             # [보너스 3] 바운딩 박스 IoU 기반 매칭
-            iou_matrix = np.zeros((len(object_ids), len(bboxes)), dtype=np.float64)
-            dist_matrix = self._compute_distance_matrix(object_ids, input_centroids)
+            iou_matrix = np.zeros(
+                (len(object_ids), len(bboxes)), dtype=np.float64
+            )
+            dist_matrix = self._compute_distance_matrix(
+                object_ids, input_centroids
+            )
             for r, obj_id in enumerate(object_ids):
                 prev_box = self.bboxes[obj_id]
                 for c, cur_box in enumerate(bboxes):
@@ -388,14 +463,19 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
                 c = int(idx % len(bboxes))
                 if r in used_rows or c in used_cols:
                     continue
-                if iou_matrix[r, c] >= self.min_iou or dist_matrix[r, c] <= self.max_distance * 0.75:
+                if (
+                    iou_matrix[r, c] >= self.min_iou
+                    or dist_matrix[r, c] <= self.max_distance * 0.75
+                ):
                     used_rows.add(r)
                     used_cols.add(c)
                     matched_pairs.append((r, c))
 
         elif self.mode == "hungarian":
             # [보너스 1] 순수 NumPy Hungarian Algorithm 기반 전역 최소 거리 할당
-            dist_matrix = self._compute_distance_matrix(object_ids, input_centroids)
+            dist_matrix = self._compute_distance_matrix(
+                object_ids, input_centroids
+            )
             candidates = hungarian_algorithm_numpy(dist_matrix)
             for r, c in candidates:
                 if dist_matrix[r, c] <= self.max_distance:
@@ -405,7 +485,9 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
 
         else:
             # [필수] 유클리드 거리 기반 Greedy 최근접 매칭
-            dist_matrix = self._compute_distance_matrix(object_ids, input_centroids)
+            dist_matrix = self._compute_distance_matrix(
+                object_ids, input_centroids
+            )
             rows = dist_matrix.min(axis=1).argsort()
             cols = dist_matrix.argmin(axis=1)[rows]
 
@@ -422,7 +504,10 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
         # 5. 매칭에 성공한 기존 객체의 위치, 바운딩 박스, 칼만 필터 상태, 이동 궤적 업데이트
         for r, c in matched_pairs:
             obj_id = object_ids[r]
-            cx, cy = int(round(input_centroids[c, 0])), int(round(input_centroids[c, 1]))
+            cx, cy = (
+                int(round(input_centroids[c, 0])),
+                int(round(input_centroids[c, 1])),
+            )
             if self.use_kalman and obj_id in self.kalman_filters:
                 self.kalman_filters[obj_id].correct(cx, cy)
             self.objects[obj_id] = (cx, cy)
@@ -447,7 +532,11 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
         self._assert_symbolic_invariants()
         return self._build_output()
 
-    def _build_output(self) -> Dict[int, Dict[str, object]]:  # "현재 활성 상태인 모든 객체의 ID별 좌표·박스·궤적 정보를 딕셔너리로 구성하여 반환하는 내부 메소드"
+    def _build_output(
+        self,
+    ) -> Dict[
+        int, Dict[str, object]
+    ]:  # "현재 활성 상태인 모든 객체의 ID별 좌표·박스·궤적 정보를 딕셔너리로 구성하여 반환하는 내부 메소드"
         """현재 추적 중인 모든 객체의 상태 정보를 표준화된 딕셔너리 형태로 반환하는 메소드"""
         result: Dict[int, Dict[str, object]] = {}
         for obj_id in self.objects:
@@ -456,6 +545,8 @@ class Tracker:  # "프레임 간 객체 거리/IoU/칼만 예측을 계산하여
                 "bbox": self.bboxes[obj_id],
                 "disappeared": self.disappeared[obj_id],
                 "trajectory": list(self.trajectories[obj_id]),
-                "predicted": self.predicted_centers.get(obj_id, self.objects[obj_id]),
+                "predicted": self.predicted_centers.get(
+                    obj_id, self.objects[obj_id]
+                ),
             }
         return result

@@ -21,10 +21,15 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
-from symbolic_verifier import symbolic_contract, SymbolicContractError
+from symbolic_verifier import SymbolicContractError, symbolic_contract
 from tracker import Tracker
 
-BASE_DIR = "/content" if os.path.exists("/content/opencv_vs_cnn.MOV") or os.path.exists("/content/IMG_0591.MOV") else os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = (
+    "/content"
+    if os.path.exists("/content/opencv_vs_cnn.MOV")
+    or os.path.exists("/content/IMG_0591.MOV")
+    else os.path.dirname(os.path.abspath(__file__))
+)
 DEFAULT_VIDEO = (
     os.path.join(BASE_DIR, "opencv_vs_cnn.MOV")
     if os.path.exists(os.path.join(BASE_DIR, "opencv_vs_cnn.MOV"))
@@ -51,7 +56,9 @@ class FeatureTargetMatcher:  # "ORB 또는 SIFT 특징점 매칭을 통해 등�
         # 기호 AI 사전 검증: 타겟 이미지 존재 및 유효성 확인
         self.target_img = cv2.imread(target_image_path, cv2.IMREAD_COLOR)
         if self.target_img is None or self.target_img.size == 0:
-            raise FileNotFoundError(f"타겟 이미지를 찾을 수 없거나 손상되었습니다: {target_image_path}")
+            raise FileNotFoundError(
+                f"타겟 이미지를 찾을 수 없거나 손상되었습니다: {target_image_path}"
+            )
 
         self.target_gray = cv2.cvtColor(self.target_img, cv2.COLOR_BGR2GRAY)
         self.h, self.w = self.target_gray.shape[:2]
@@ -66,7 +73,9 @@ class FeatureTargetMatcher:  # "ORB 또는 SIFT 특징점 매칭을 통해 등�
             self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
             self.ratio_thresh = 0.75
         else:
-            raise SymbolicContractError(f"지원하지 않는 특징점 알고리즘입니다: {self.method}")
+            raise SymbolicContractError(
+                f"지원하지 않는 특징점 알고리즘입니다: {self.method}"
+            )
 
         # 타겟 물체의 특징점(Keypoints)과 디스크립터(Descriptors) 사전 계산
         self.kp_target, self.des_target = self.detector.detectAndCompute(
@@ -75,12 +84,24 @@ class FeatureTargetMatcher:  # "ORB 또는 SIFT 특징점 매칭을 통해 등�
 
     @symbolic_contract(
         role="현재 그레이스케일 프레임에서 타겟 물체의 특징점을 매칭하여 검출 여부와 투영 좌표를 반환하는 메소드",
-        pre=lambda self, frame_gray: isinstance(frame_gray, np.ndarray) and frame_gray.ndim == 2 and frame_gray.size > 0,
-        post=lambda res: isinstance(res, tuple) and len(res) == 4 and isinstance(res[0], bool) and res[1] >= 0 and res[2] >= 0,
+        pre=lambda self, frame_gray: (
+            isinstance(frame_gray, np.ndarray)
+            and frame_gray.ndim == 2
+            and frame_gray.size > 0
+        ),
+        post=lambda res: (
+            isinstance(res, tuple)
+            and len(res) == 4
+            and isinstance(res[0], bool)
+            and res[1] >= 0
+            and res[2] >= 0
+        ),
     )
     def match_frame(
         self, frame_gray: np.ndarray
-    ) -> Tuple[bool, int, int, Optional[np.ndarray]]:  # "매 프레임 특징점을 추출하고 Lowe's Ratio Test 및 RANSAC 호모그래피로 타겟 물체 등장 여부를 판별하는 메소드"
+    ) -> Tuple[
+        bool, int, int, Optional[np.ndarray]
+    ]:  # "매 프레임 특징점을 추출하고 Lowe's Ratio Test 및 RANSAC 호모그래피로 타겟 물체 등장 여부를 판별하는 메소드"
         """현재 프레임(Grayscale)에서 타겟 물체의 특징점을 매칭하고 (발견여부, 매칭수, 전체특징점수, 외곽선좌표)를 반환하는 메소드"""
         if self.des_target is None or len(self.kp_target) == 0:
             return False, 0, 0, None
@@ -122,7 +143,9 @@ class FeatureTargetMatcher:  # "ORB 또는 SIFT 특징점 매칭을 통해 등�
                             [self.w - 1, 0],
                         ]
                     ).reshape(-1, 1, 2)
-                    corners_projected = np.int32(cv2.perspectiveTransform(pts, H))
+                    corners_projected = np.int32(
+                        cv2.perspectiveTransform(pts, H)
+                    )
                 else:
                     found = False
             else:
@@ -149,7 +172,9 @@ class IntrusionZoneMonitor:  # "[보너스 과제 2] 화면 내 사각형 침입
         # 로그 파일 초기화 및 컬럼 헤더 기록
         with open(self.log_path, "w", encoding="utf-8") as f:
             f.write("=== Intrusion Detection Log ===\n")
-            f.write("Timestamp | Frame | Object_ID | Centroid(x,y) | Zone(x1,y1,x2,y2)\n")
+            f.write(
+                "Timestamp | Frame | Object_ID | Centroid(x,y) | Zone(x1,y1,x2,y2)\n"
+            )
 
     def mouse_callback(
         self, event: int, x: int, y: int, flags: int, param: object
@@ -171,12 +196,16 @@ class IntrusionZoneMonitor:  # "[보너스 과제 2] 화면 내 사각형 침입
 
     @symbolic_contract(
         role="추적 중인 객체들의 중심점이 침입 감지 구역 내부에 진입했는지 판별하고 로그 파일에 기록하는 메소드",
-        pre=lambda self, frame_idx, tracked_objects: frame_idx >= 0 and isinstance(tracked_objects, dict),
+        pre=lambda self, frame_idx, tracked_objects: (
+            frame_idx >= 0 and isinstance(tracked_objects, dict)
+        ),
         post=lambda res: isinstance(res, list),
     )
     def check_and_log(
         self, frame_idx: int, tracked_objects: dict
-    ) -> List[int]:  # "객체 중심점(cx, cy)이 사각형 감지 구역 안에 들어왔는지 검사하고 침입한 객체 ID 리스트를 반환 및 로깅하는 메소드"
+    ) -> List[
+        int
+    ]:  # "객체 중심점(cx, cy)이 사각형 감지 구역 안에 들어왔는지 검사하고 침입한 객체 ID 리스트를 반환 및 로깅하는 메소드"
         """객체 중심점이 침입 감지 구역 내에 들어왔는지 확인하고 로그를 기록하는 메소드"""
         x1, y1, x2, y2 = self.rect
         intruding_ids: List[int] = []
@@ -195,7 +224,9 @@ class IntrusionZoneMonitor:  # "[보너스 과제 2] 화면 내 사각형 침입
 
 @symbolic_contract(
     role="타겟 이미지 파일이 없을 경우 원본 영상의 첫 프레임에서 특정 물체(신발/오브젝트) 영역을 크롭하여 생성하는 함수",
-    pre=lambda video_path, target_path=DEFAULT_TARGET: isinstance(video_path, str) and len(video_path) > 0,
+    pre=lambda video_path, target_path=DEFAULT_TARGET: (
+        isinstance(video_path, str) and len(video_path) > 0
+    ),
     post=lambda res: isinstance(res, str) and os.path.exists(res),
 )
 def ensure_default_target_image(
@@ -209,7 +240,9 @@ def ensure_default_target_image(
     ret, frame0 = cap.read()
     cap.release()
     if not ret or frame0 is None:
-        raise RuntimeError(f"비디오에서 첫 프레임을 읽을 수 없습니다: {video_path}")
+        raise RuntimeError(
+            f"비디오에서 첫 프레임을 읽을 수 없습니다: {video_path}"
+        )
 
     # opencv_vs_cnn.MOV 신발 물체 영역 추출 (y: 150~820, x: 100~460)
     h, w = frame0.shape[:2]
@@ -222,8 +255,15 @@ def ensure_default_target_image(
 
 @symbolic_contract(
     role="배경 차분(MOG2 또는 absdiff)과 모폴로지 연산, 윤곽선 면적 필터링을 통해 움직이는 객체의 바운딩 박스를 검출하는 함수",
-    pre=lambda frame, bg_subtractor, ref_gray, bg_method="mog2", learning_rate=0.002, min_area=15000.0: isinstance(frame, np.ndarray) and frame.ndim == 3 and min_area > 0,
-    post=lambda res: isinstance(res, tuple) and len(res) == 2 and isinstance(res[0], list) and isinstance(res[1], np.ndarray),
+    pre=lambda frame, bg_subtractor, ref_gray, bg_method="mog2", learning_rate=0.002, min_area=15000.0: (
+        isinstance(frame, np.ndarray) and frame.ndim == 3 and min_area > 0
+    ),
+    post=lambda res: (
+        isinstance(res, tuple)
+        and len(res) == 2
+        and isinstance(res[0], list)
+        and isinstance(res[1], np.ndarray)
+    ),
 )
 def detect_moving_objects(
     frame: np.ndarray,
@@ -232,7 +272,9 @@ def detect_moving_objects(
     bg_method: str = "mog2",
     learning_rate: float = 0.002,
     min_area: float = 15000.0,
-) -> Tuple[List[Tuple[int, int, int, int]], np.ndarray]:  # "배경 차분 및 모폴로지(열림/닫힘)를 수행하여 전경 객체들의 바운딩 박스 리스트와 마스크를 반환하는 함수"
+) -> Tuple[
+    List[Tuple[int, int, int, int]], np.ndarray
+]:  # "배경 차분 및 모폴로지(열림/닫힘)를 수행하여 전경 객체들의 바운딩 박스 리스트와 마스크를 반환하는 함수"
     """배경 차분과 모폴로지 연산을 적용하여 움직이는 객체의 바운딩 박스 리스트와 전경 마스크를 반환하는 함수"""
     if bg_method == "absdiff":
         # 직접 차영상(absdiff) 방식: 기준 배경 프레임과 현재 프레임 간의 절대 밝기 차이 계산
@@ -250,8 +292,12 @@ def detect_moving_objects(
     open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))
 
-    fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, open_kernel, iterations=1)
-    fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, close_kernel, iterations=2)
+    fg_mask = cv2.morphologyEx(
+        fg_mask, cv2.MORPH_OPEN, open_kernel, iterations=1
+    )
+    fg_mask = cv2.morphologyEx(
+        fg_mask, cv2.MORPH_CLOSE, close_kernel, iterations=2
+    )
 
     # 외곽 윤곽선(Contour) 추출 및 최소 면적(min_area) 필터링
     contours, _ = cv2.findContours(
@@ -322,7 +368,12 @@ def run_video_analysis(
     )
     # 세로 영상(1080x1920) 및 가로 영상에 모두 대응하는 침입 감지 구역 설정
     default_zone = (
-        (int(width * 0.1), int(height * 0.2), int(width * 0.9), int(height * 0.85))
+        (
+            int(width * 0.1),
+            int(height * 0.2),
+            int(width * 0.9),
+            int(height * 0.85),
+        )
         if width < height
         else (930, 180, 1740, 840)
     )
@@ -405,7 +456,12 @@ def run_video_analysis(
             if target_found:
                 if target_poly is not None:
                     cv2.polylines(
-                        display, [target_poly], True, (255, 255, 0), 3, cv2.LINE_AA
+                        display,
+                        [target_poly],
+                        True,
+                        (255, 255, 0),
+                        3,
+                        cv2.LINE_AA,
                     )
                 cv2.putText(
                     display,
@@ -506,7 +562,9 @@ def run_video_analysis(
                     "frame": frame_idx,
                     "num_detections": len(bboxes),
                     "active_ids": [
-                        oid for oid, inf in tracked.items() if inf["disappeared"] == 0
+                        oid
+                        for oid, inf in tracked.items()
+                        if inf["disappeared"] == 0
                     ],
                     "all_ids": list(tracked.keys()),
                     "centroids": {
@@ -550,7 +608,9 @@ def run_video_analysis(
     }
 
 
-def parse_args() -> argparse.Namespace:  # "커맨드라인 실행 인자(비디오 경로, 학습률, 매칭 알고리즘 등)를 파싱하여 반환하는 함수"
+def parse_args() -> (
+    argparse.Namespace
+):  # "커맨드라인 실행 인자(비디오 경로, 학습률, 매칭 알고리즘 등)를 파싱하여 반환하는 함수"
     """애플리케이션 실행을 위한 명령행 인자(CLI Arguments)를 파싱하는 함수"""
     parser = argparse.ArgumentParser(
         description="OpenCV Real-Time Object Tracking & Feature Re-ID Application"
@@ -637,5 +697,9 @@ if __name__ == "__main__":
     print(f"Processed Frames      : {summary['total_frames']}")
     print(f"Average FPS           : {summary['avg_fps']:.2f}")
     print(f"Total Assigned IDs    : {summary['total_unique_ids']}")
-    print(f"Target Detected Frames: {summary['target_detected_frames']}/{summary['total_frames']}")
-    print(f"Intrusion Alert Frames: {summary['intrusion_frames']}/{summary['total_frames']}")
+    print(
+        f"Target Detected Frames: {summary['target_detected_frames']}/{summary['total_frames']}"
+    )
+    print(
+        f"Intrusion Alert Frames: {summary['intrusion_frames']}/{summary['total_frames']}"
+    )

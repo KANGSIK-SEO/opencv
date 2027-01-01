@@ -1,0 +1,25 @@
+# 코드 스타일 설정. 검사: ruff check .   자동 정리: ruff format .
+line-length = 79  # PEP 8의 한 줄 길이
+target-version = "py39"
+extend-exclude = ["*.md"]  # 문서 속 예시 코드는 그대로 둔다
+
+[lint]
+select = [
+    "E", "W",  # PEP 8: 들여쓰기, 공백, 줄 길이
+    "F",       # 쓰지 않는 import와 변수, 없는 이름
+    "I",       # import 순서
+    "N",       # PEP 8: 이름 짓기
+    "D",       # docstring (PEP 257)
+    "B",       # 버그가 되기 쉬운 코드
+    "SIM",     # 더 단순하게 쓸 수 있는 코드
+    "C90",     # 갈림길이 너무 많은 함수
+    "PLR0915", # 너무 긴 함수
+]
+
+[lint.pydocstyle]
+convention = "pep257"
+
+[lint.per-file-ignores]
+# 시험 함수는 이름이 곧 설명이라 docstring을 꼭 요구하지 않는다
+"**/test_*.py" = ["D1"]
+"**/tests/**" = ["D1"]

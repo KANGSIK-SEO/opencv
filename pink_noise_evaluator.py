@@ -16,7 +16,9 @@ import math
 import os
 import re
 from typing import Any, Dict, List, Tuple
+
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -87,7 +89,9 @@ class PinkNoisePeerReviewEvaluator:
         mean_val = np.mean(signal)
         y = np.cumsum(signal - mean_val)
 
-        max_s = self.max_scale if self.max_scale is not None else max(n // 2, 4)
+        max_s = (
+            self.max_scale if self.max_scale is not None else max(n // 2, 4)
+        )
         min_s = min(self.min_scale, max_s - 1)
         if min_s < 3:
             min_s = 3
@@ -146,10 +150,14 @@ class PinkNoisePeerReviewEvaluator:
         """DFA 스케일링 alpha 수치를 기반으로 노이즈 색상 및 대화 특성을 판정하는 메소드"""
         if alpha < 0.58:
             regime = "White Noise (백색 노이즈 - 혼돈/맥락 이탈)"
-            interpretation = "대화자 간 주제가 무작위로 튀며 맥락 없이 겉도는 대화"
+            interpretation = (
+                "대화자 간 주제가 무작위로 튀며 맥락 없이 겉도는 대화"
+            )
             quality_score = 45.0
         elif alpha <= 1.25:
-            regime = "Pink Noise (핑크 노이즈 - 골디락스 존: 최적의 지적 유대감)"
+            regime = (
+                "Pink Noise (핑크 노이즈 - 골디락스 존: 최적의 지적 유대감)"
+            )
             interpretation = "공감과 정렬 속에 적절한 반론과 질문이 오가는 역동적 고품질 대화 (Science Advances 기준 상위 10% 스케일 프리 동역학)"
             # CANDOR 평균 0.62 ~ 1.00 사이에서 최고 만족도 산출
             quality_score = round(min(98.5, 88.0 + (alpha - 0.60) * 20.0), 1)
@@ -168,7 +176,9 @@ class PinkNoisePeerReviewEvaluator:
     def evaluate_dialogue(self, turns: List[str]) -> Dict[str, Any]:
         """대화 목록을 입력받아 시계열 유사도 및 핑크 노이즈 종합 결과를 생성하는 메소드"""
         trajectory = self.compute_similarity_trajectory(turns)
-        alpha_dfa, scales, fluctuations = self.detrended_fluctuation_analysis(trajectory)
+        alpha_dfa, scales, fluctuations = self.detrended_fluctuation_analysis(
+            trajectory
+        )
         alpha_psd = self.compute_psd_spectral_exponent(trajectory)
 
         # Science Advances (O’Nell et al., 2026) 기준: Detrended Fluctuation Analysis (DFA) 스케일링 지수 채택
@@ -183,7 +193,9 @@ class PinkNoisePeerReviewEvaluator:
             "alpha_dfa": round(alpha_dfa, 4),
             "alpha_psd": round(alpha_psd, 4),
             "regime": classification["regime"],
-            "predicted_enjoyment_score": classification["predicted_enjoyment_score"],
+            "predicted_enjoyment_score": classification[
+                "predicted_enjoyment_score"
+            ],
             "interpretation": classification["interpretation"],
             "trajectory": [round(float(v), 4) for v in trajectory],
             "scales": scales.tolist(),
@@ -204,23 +216,70 @@ class PinkNoisePeerReviewEvaluator:
 
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
 
-        ax1.plot(range(1, len(trajectory) + 1), trajectory, marker="o", color="#E65100", lw=2)
-        ax1.set_title(f"Turn-by-Turn Semantic Similarity Trajectory (Turns={eval_result['total_turns']})")
+        ax1.plot(
+            range(1, len(trajectory) + 1),
+            trajectory,
+            marker="o",
+            color="#E65100",
+            lw=2,
+        )
+        ax1.set_title(
+            f"Turn-by-Turn Semantic Similarity Trajectory (Turns={eval_result['total_turns']})"
+        )
         ax1.set_xlabel("Conversation Turn Transition (t -> t+1)")
         ax1.set_ylabel("Cosine Similarity S(t)")
         ax1.set_ylim(-0.05, 1.05)
         ax1.grid(True, linestyle="--", alpha=0.6)
-        ax1.axhline(float(np.mean(trajectory)), color="gray", linestyle=":", label=f"Mean={eval_result['trajectory_mean_similarity']}")
+        ax1.axhline(
+            float(np.mean(trajectory)),
+            color="gray",
+            linestyle=":",
+            label=f"Mean={eval_result['trajectory_mean_similarity']}",
+        )
         ax1.legend()
 
         if len(scales) > 1 and len(fluctuations) > 1:
-            ax2.loglog(scales, fluctuations, "s-", color="#1565C0", lw=2, label=f"Measured (alpha={alpha:.3f})")
-            ref_pink = [fluctuations[0] * (s / scales[0]) ** 0.85 for s in scales]
-            ref_white = [fluctuations[0] * (s / scales[0]) ** 0.50 for s in scales]
-            ref_red = [fluctuations[0] * (s / scales[0]) ** 1.50 for s in scales]
-            ax2.loglog(scales, ref_pink, "--", color="#C2185B", alpha=0.7, label="Pink Noise (alpha=0.85)")
-            ax2.loglog(scales, ref_white, ":", color="gray", alpha=0.7, label="White Noise (alpha=0.50)")
-            ax2.loglog(scales, ref_red, "-.", color="#5D4037", alpha=0.7, label="Red Noise (alpha=1.50)")
+            ax2.loglog(
+                scales,
+                fluctuations,
+                "s-",
+                color="#1565C0",
+                lw=2,
+                label=f"Measured (alpha={alpha:.3f})",
+            )
+            ref_pink = [
+                fluctuations[0] * (s / scales[0]) ** 0.85 for s in scales
+            ]
+            ref_white = [
+                fluctuations[0] * (s / scales[0]) ** 0.50 for s in scales
+            ]
+            ref_red = [
+                fluctuations[0] * (s / scales[0]) ** 1.50 for s in scales
+            ]
+            ax2.loglog(
+                scales,
+                ref_pink,
+                "--",
+                color="#C2185B",
+                alpha=0.7,
+                label="Pink Noise (alpha=0.85)",
+            )
+            ax2.loglog(
+                scales,
+                ref_white,
+                ":",
+                color="gray",
+                alpha=0.7,
+                label="White Noise (alpha=0.50)",
+            )
+            ax2.loglog(
+                scales,
+                ref_red,
+                "-.",
+                color="#5D4037",
+                alpha=0.7,
+                label="Red Noise (alpha=1.50)",
+            )
 
         ax2.set_title(f"DFA Scaling Analysis: {regime.split('(')[0].strip()}")
         ax2.set_xlabel("Window Scale s (log)")
@@ -264,11 +323,17 @@ if __name__ == "__main__":
     out_img = os.path.join(base_dir, "fig5_peer_review_pink_noise.png")
     evaluator.plot_and_save_report(result, out_img)
 
-    print("=== [Science Advances 2026 동료평가 핑크 노이즈 정량 분석 보고서] ===")
+    print(
+        "=== [Science Advances 2026 동료평가 핑크 노이즈 정량 분석 보고서] ==="
+    )
     print(f"총 대화 턴 수 (Turns)      : {result['total_turns']}")
-    print(f"평균 의미 유사도 (Mean S)   : {result['trajectory_mean_similarity']}")
+    print(
+        f"평균 의미 유사도 (Mean S)   : {result['trajectory_mean_similarity']}"
+    )
     print(f"DFA 스케일링 지수 (alpha) : {result['alpha']} (목표: ~0.85~1.00)")
     print(f"판정 분류 (Regime)        : {result['regime']}")
-    print(f"대화 몰입·유대감 점수     : {result['predicted_enjoyment_score']} / 100")
+    print(
+        f"대화 몰입·유대감 점수     : {result['predicted_enjoyment_score']} / 100"
+    )
     print(f"분석 총평                 : {result['interpretation']}")
     print(f"시각화 차트 저장 경로     : {out_img}")

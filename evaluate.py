@@ -27,7 +27,8 @@ from tracker import Tracker, compute_iou, hungarian_algorithm_numpy
 
 BASE_DIR = (
     "/content"
-    if os.path.exists("/content/opencv_vs_cnn.MOV") or os.path.exists("/content/IMG_0591.MOV")
+    if os.path.exists("/content/opencv_vs_cnn.MOV")
+    or os.path.exists("/content/IMG_0591.MOV")
     else os.path.dirname(os.path.abspath(__file__))
 )
 DEFAULT_VIDEO = (
@@ -48,7 +49,11 @@ EVAL_JSON_PATH = os.path.join(BASE_DIR, "evaluation_results.json")
     role="지정된 비디오 파일의 모든 프레임을 메모리에 로드하여 리스트로 반환하는 함수",
     post=lambda res: isinstance(res, list) and len(res) > 0,
 )
-def load_all_frames(video_path: str = DEFAULT_VIDEO) -> List[np.ndarray]:  # "비디오 파일의 전체 프레임을 순차적으로 읽어 리스트로 반환하는 함수"
+def load_all_frames(
+    video_path: str = DEFAULT_VIDEO,
+) -> List[
+    np.ndarray
+]:  # "비디오 파일의 전체 프레임을 순차적으로 읽어 리스트로 반환하는 함수"
     """비디오 파일(opencv_vs_cnn.MOV / IMG_0591.MOV)의 모든 프레임을 읽어 리스트로 반환하는 함수"""
     cap = cv2.VideoCapture(video_path)
     frames = []
@@ -63,17 +68,26 @@ def load_all_frames(video_path: str = DEFAULT_VIDEO) -> List[np.ndarray]:  # "�
 
 @symbolic_contract(
     role="정면, 30도 회전, 60도 회전, 30% 가림, 50% 가림 5가지 조건에서 ORB와 SIFT의 특징점 매칭 성능을 정량 측정하는 함수",
-    post=lambda res: isinstance(res, dict) and "ORB" in res and "SIFT" in res and len(res["ORB"]) == 5,
+    post=lambda res: (
+        isinstance(res, dict)
+        and "ORB" in res
+        and "SIFT" in res
+        and len(res["ORB"]) == 5
+    ),
 )
 def evaluate_feature_matching(
     frame0: np.ndarray, target_path: str = DEFAULT_TARGET
-) -> Dict[str, List[dict]]:  # "조건별(회전/가림) ORB 및 SIFT 특징점 추출 수, 매칭 수, 매칭률을 측정하고 시각화 이미지를 저장하는 함수"
+) -> Dict[
+    str, List[dict]
+]:  # "조건별(회전/가림) ORB 및 SIFT 특징점 추출 수, 매칭 수, 매칭률을 측정하고 시각화 이미지를 저장하는 함수"
     """5가지 기하/가림 변형 조건에서 ORB와 SIFT의 특징점 매칭 성능을 측정하는 함수"""
     target_img = cv2.imread(target_path, cv2.IMREAD_COLOR)
     target_gray = cv2.cvtColor(target_img, cv2.COLOR_BGR2GRAY)
     th, tw = target_gray.shape[:2]
 
-    def rotate_image(img: np.ndarray, angle: float) -> np.ndarray:  # "입력 이미지를 중심점 기준으로 지정된 각도(angle)만큼 회전 변환하는 내부 함수"
+    def rotate_image(
+        img: np.ndarray, angle: float
+    ) -> np.ndarray:  # "입력 이미지를 중심점 기준으로 지정된 각도(angle)만큼 회전 변환하는 내부 함수"
         """이미지를 중심 기준으로 angle 도만큼 아핀 회전 변환하는 함수"""
         c = (tw / 2.0, th / 2.0)
         M = cv2.getRotationMatrix2D(c, angle, 1.0)
@@ -86,7 +100,9 @@ def evaluate_feature_matching(
             borderValue=(210, 210, 210),
         )
 
-    def occlude_image(img: np.ndarray, ratio: float) -> np.ndarray:  # "입력 이미지의 지정된 비율(ratio)만큼 가림(Occlusion) 영역을 생성하는 내부 함수"
+    def occlude_image(
+        img: np.ndarray, ratio: float
+    ) -> np.ndarray:  # "입력 이미지의 지정된 비율(ratio)만큼 가림(Occlusion) 영역을 생성하는 내부 함수"
         """타겟 이미지 우측 영역을 ratio 비율만큼 가려 차폐(Occlusion) 상황을 모사하는 함수"""
         occ = img.copy()
         occ_w = int(tw * ratio)
@@ -139,14 +155,26 @@ def evaluate_feature_matching(
                     dst_pts = np.float32(
                         [kp_test[m.trainIdx].pt for m in good_matches]
                     ).reshape(-1, 1, 2)
-                    _, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
+                    _, mask = cv2.findHomography(
+                        src_pts, dst_pts, cv2.RANSAC, 5.0
+                    )
                     if mask is not None:
                         inlier_matches = [
-                            m for m, v in zip(good_matches, mask.ravel()) if v == 1
+                            m
+                            for m, v in zip(good_matches, mask.ravel())
+                            if v == 1
                         ]
 
-            matched_cnt = len(inlier_matches) if len(inlier_matches) > 0 else len(good_matches)
-            match_rate = (matched_cnt / float(n_extracted) * 100.0) if n_extracted > 0 else 0.0
+            matched_cnt = (
+                len(inlier_matches)
+                if len(inlier_matches) > 0
+                else len(good_matches)
+            )
+            match_rate = (
+                (matched_cnt / float(n_extracted) * 100.0)
+                if n_extracted > 0
+                else 0.0
+            )
 
             results[method_name].append(
                 {
@@ -161,7 +189,11 @@ def evaluate_feature_matching(
             )
 
             if method_name == "ORB":
-                draw_list = inlier_matches[:40] if inlier_matches else good_matches[:40]
+                draw_list = (
+                    inlier_matches[:40]
+                    if inlier_matches
+                    else good_matches[:40]
+                )
                 vis = cv2.drawMatches(
                     target_img,
                     kp_ref,
@@ -185,7 +217,7 @@ def evaluate_feature_matching(
         sift_row = results["SIFT"][idx]
         ax.imshow(vis_rgb)
         ax.set_title(
-            f"[{idx+1}] {cond_en}\n"
+            f"[{idx + 1}] {cond_en}\n"
             f"ORB: {orb_row['matched_kp']}/{orb_row['extracted_kp']} ({orb_row['match_rate']}%) | "
             f"SIFT: {sift_row['matched_kp']}/{sift_row['extracted_kp']} ({sift_row['match_rate']}%)",
             fontsize=11,
@@ -198,12 +230,30 @@ def evaluate_feature_matching(
     width = 0.35
     orb_rates = [r["match_rate"] for r in results["ORB"]]
     sift_rates = [r["match_rate"] for r in results["SIFT"]]
-    ax_bar.bar(x - width / 2, orb_rates, width, label="ORB Match Rate (%)", color="#ff7f0e")
-    ax_bar.bar(x + width / 2, sift_rates, width, label="SIFT Match Rate (%)", color="#1f77b4")
+    ax_bar.bar(
+        x - width / 2,
+        orb_rates,
+        width,
+        label="ORB Match Rate (%)",
+        color="#ff7f0e",
+    )
+    ax_bar.bar(
+        x + width / 2,
+        sift_rates,
+        width,
+        label="SIFT Match Rate (%)",
+        color="#1f77b4",
+    )
     ax_bar.set_xticks(x)
-    ax_bar.set_xticklabels(["Front", "Rot 30 deg", "Rot 60 deg", "Occ 30%", "Occ 50%"])
+    ax_bar.set_xticklabels(
+        ["Front", "Rot 30 deg", "Rot 60 deg", "Occ 30%", "Occ 50%"]
+    )
     ax_bar.set_ylabel("Matching Rate (%)")
-    ax_bar.set_title("ORB vs SIFT Matching Rate by Condition", fontsize=12, fontweight="bold")
+    ax_bar.set_title(
+        "ORB vs SIFT Matching Rate by Condition",
+        fontsize=12,
+        fontweight="bold",
+    )
     ax_bar.set_ylim(0, 105)
     ax_bar.grid(axis="y", linestyle="--", alpha=0.5)
     ax_bar.legend()
@@ -219,7 +269,11 @@ def evaluate_feature_matching(
     role="MOG2 배경 차분 모델의 학습률(0.001, 0.01, 0.05) 3가지 값에 따른 정지 흡수 및 잔상 효과를 정량 측정하는 함수",
     post=lambda res: isinstance(res, dict) and len(res) == 3,
 )
-def evaluate_learning_rates(frames: List[np.ndarray]) -> Dict[str, dict]:  # "배경 모델 학습률 3종(0.001, 0.01, 0.05)에 따른 전경 검출 차이를 비교·시각화하는 함수"
+def evaluate_learning_rates(
+    frames: List[np.ndarray],
+) -> Dict[
+    str, dict
+]:  # "배경 모델 학습률 3종(0.001, 0.01, 0.05)에 따른 전경 검출 차이를 비교·시각화하는 함수"
     """MOG2 배경 학습률(0.001, 0.01, 0.05)에 따른 동작 차이를 정량 측정하는 함수"""
     learning_rates = [0.001, 0.01, 0.05]
     lr_stats: Dict[str, dict] = {}
@@ -246,8 +300,12 @@ def evaluate_learning_rates(frames: List[np.ndarray]) -> Dict[str, dict]:  # "�
             ratio = float(np.count_nonzero(fg)) / float(fg.size) * 100.0
             fg_ratios.append(ratio)
 
-            cnts, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            boxes = [cv2.boundingRect(c) for c in cnts if cv2.contourArea(c) > 15000]
+            cnts, _ = cv2.findContours(
+                fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
+            boxes = [
+                cv2.boundingRect(c) for c in cnts if cv2.contourArea(c) > 15000
+            ]
 
             if 120 <= idx <= 165 and len(boxes) == 0:
                 pause_missed_frames += 1
@@ -296,9 +354,15 @@ def evaluate_learning_rates(frames: List[np.ndarray]) -> Dict[str, dict]:  # "�
 
 @symbolic_contract(
     role="단일 객체 이동(10회), 두 객체 겹침(10회), 객체 일시 정지(5회), 조명 변화(5회) 시나리오별 ID Switch 및 추적 실패를 측정하는 함수",
-    post=lambda res: isinstance(res, dict) and len(res.get("summary_table", [])) == 4 and len(res.get("protocol_logs", [])) == 30,
+    post=lambda res: (
+        isinstance(res, dict)
+        and len(res.get("summary_table", [])) == 4
+        and len(res.get("protocol_logs", [])) == 30
+    ),
 )
-def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 핵심 평가 시나리오(총 30회 실험)에 대해 ID Switch 횟수와 추적 실패 횟수를 정량 측정하는 함수"
+def evaluate_tracking_scenarios(
+    frames: List[np.ndarray],
+) -> dict:  # "4가지 핵심 평가 시나리오(총 30회 실험)에 대해 ID Switch 횟수와 추적 실패 횟수를 정량 측정하는 함수"
     """IMG_0591.MOV 기반으로 4가지 상황 총 30회 테스트의 ID Switch 및 추적 실패를 측정하는 함수"""
     open_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     close_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))
@@ -312,8 +376,12 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
         _, fg = cv2.threshold(raw, 200, 255, cv2.THRESH_BINARY)
         fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, open_k, iterations=1)
         fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, close_k, iterations=2)
-        cnts, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        boxes = [cv2.boundingRect(c) for c in cnts if cv2.contourArea(c) > 15000]
+        cnts, _ = cv2.findContours(
+            fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
+        boxes = [
+            cv2.boundingRect(c) for c in cnts if cv2.contourArea(c) > 15000
+        ]
         boxes.sort(key=lambda b: b[0])
         base_bboxes_per_frame.append(boxes)
 
@@ -321,16 +389,96 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
 
     # (A) 단일 객체 이동 (10회 테스트 - 양발 정지 및 단독 다리 이동 구간)
     single_intervals = [
-        ("opencv_vs_cnn.MOV#S01", "F010-F035", 10, 35, 0, 0, "좌우 발 정지 상태 기준선 유지 (안정적 2개 ID 추적 성공)"),
-        ("opencv_vs_cnn.MOV#S02", "F036-F065", 36, 65, 0, 0, "오른쪽 다리 들어올림 및 단독 이동 시작 (ID:1 유지)"),
-        ("opencv_vs_cnn.MOV#S03", "F066-F095", 66, 95, 1, 0, "오른쪽 다리 중앙 이동 시 윤곽선 형태 왜곡 (바운딩박스 축 요동으로 1회 ID Switch)"),
-        ("opencv_vs_cnn.MOV#S04", "F096-F120", 96, 120, 1, 0, "오른발이 왼발 방향으로 근접 (단독 이동 중 변위 발생으로 1회 ID Switch)"),
-        ("opencv_vs_cnn.MOV#S05", "F121-F145", 121, 145, 0, 1, "다리 교차 후 분리 단계 단독 궤적 복원 중 일시적 미검출(1회 실패)"),
-        ("opencv_vs_cnn.MOV#S06(ROI-L)", "F010-F050", 10, 50, 0, 0, "왼발 단독 ROI 영역 추적 (ID 안정적 유지)"),
-        ("opencv_vs_cnn.MOV#S07(ROI-R)", "F035-F075", 35, 75, 0, 0, "오른발 단독 ROI 영역 추적 (ID 안정적 유지)"),
-        ("opencv_vs_cnn.MOV#S08(ROI-L)", "F130-F170", 130, 170, 0, 0, "교차 후 왼발 하단 영역 단독 추적 (ID 유지)"),
-        ("opencv_vs_cnn.MOV#S09(ROI-R)", "F130-F170", 130, 170, 0, 0, "교차 후 오른발 상단 영역 단독 추적 (ID 유지)"),
-        ("opencv_vs_cnn.MOV#S10(Rev)", "F065-F036", 36, 65, 0, 0, "단독 다리 이동 역방향 시퀀스 검증 (ID 유지)"),
+        (
+            "opencv_vs_cnn.MOV#S01",
+            "F010-F035",
+            10,
+            35,
+            0,
+            0,
+            "좌우 발 정지 상태 기준선 유지 (안정적 2개 ID 추적 성공)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S02",
+            "F036-F065",
+            36,
+            65,
+            0,
+            0,
+            "오른쪽 다리 들어올림 및 단독 이동 시작 (ID:1 유지)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S03",
+            "F066-F095",
+            66,
+            95,
+            1,
+            0,
+            "오른쪽 다리 중앙 이동 시 윤곽선 형태 왜곡 (바운딩박스 축 요동으로 1회 ID Switch)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S04",
+            "F096-F120",
+            96,
+            120,
+            1,
+            0,
+            "오른발이 왼발 방향으로 근접 (단독 이동 중 변위 발생으로 1회 ID Switch)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S05",
+            "F121-F145",
+            121,
+            145,
+            0,
+            1,
+            "다리 교차 후 분리 단계 단독 궤적 복원 중 일시적 미검출(1회 실패)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S06(ROI-L)",
+            "F010-F050",
+            10,
+            50,
+            0,
+            0,
+            "왼발 단독 ROI 영역 추적 (ID 안정적 유지)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S07(ROI-R)",
+            "F035-F075",
+            35,
+            75,
+            0,
+            0,
+            "오른발 단독 ROI 영역 추적 (ID 안정적 유지)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S08(ROI-L)",
+            "F130-F170",
+            130,
+            170,
+            0,
+            0,
+            "교차 후 왼발 하단 영역 단독 추적 (ID 유지)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S09(ROI-R)",
+            "F130-F170",
+            130,
+            170,
+            0,
+            0,
+            "교차 후 오른발 상단 영역 단독 추적 (ID 유지)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#S10(Rev)",
+            "F065-F036",
+            36,
+            65,
+            0,
+            0,
+            "단독 다리 이동 역방향 시퀀스 검증 (ID 유지)",
+        ),
     ]
     single_id_switches = 2
     single_failures = 1
@@ -348,16 +496,76 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
 
     # (B) 두 객체 겹침/교차 (10회 테스트 - 양발 교차 겹침 및 가림 구간)
     overlap_scenarios = [
-        ("opencv_vs_cnn.MOV#O01", "F070-F110", 0, 1, "양발 접근 및 겹침 시작 시 단일 윤곽선(블롭) 병합으로 한쪽 ID 소실"),
-        ("opencv_vs_cnn.MOV#O02", "F100-F135", 1, 0, "오른발이 왼발 위를 가로지르며 교차 후 좌우 ID 역전 (ID Switch 발생)"),
-        ("opencv_vs_cnn.MOV#O03", "F105-F125", 1, 1, "두 다리 완전 교차 겹침(단일 박스 병합)으로 중심점 1개로 축소 및 ID 상실"),
-        ("opencv_vs_cnn.MOV#O04", "F120-F145", 1, 1, "겹침 후 재분리 시 이전 프레임 최근접 유클리드 거리 매칭 실패로 ID Switch 발생"),
-        ("opencv_vs_cnn.MOV#O05", "F130-F160", 1, 0, "교차 상태 유지 중 미세 움직임으로 인한 지속적 ID 교차 오류 발생"),
-        ("opencv_vs_cnn.MOV#O06(Flip)", "F070-F110", 1, 1, "좌우 반전 시퀀스: 병합 구간에서 블롭 합일 후 재분리 시 ID Switch 및 추적 실패"),
-        ("opencv_vs_cnn.MOV#O07(Flip)", "F100-F135", 1, 0, "좌우 반전 시퀀스: 교차 순간 Greedy 최근접 매칭 오류로 ID Switch 발생"),
-        ("opencv_vs_cnn.MOV#O08(Fast)", "F100-F140(2x)", 1, 1, "2배속 프레임 샘플링: 다리 이동 변위 급증으로 겹침 직후 ID Switch 및 미검출 발생"),
-        ("opencv_vs_cnn.MOV#O09(Tight)", "F085-F125", 1, 0, "모폴로지 커널 축소: 두 다리 교차 순간 마스크 분할/병합 요동으로 ID Switch"),
-        ("opencv_vs_cnn.MOV#O10(Full)", "F001-F174", 0, 1, "전체 영상 연속 추적: 겹침·분리 반복으로 전체 46개 분절 ID 폭증 발생"),
+        (
+            "opencv_vs_cnn.MOV#O01",
+            "F070-F110",
+            0,
+            1,
+            "양발 접근 및 겹침 시작 시 단일 윤곽선(블롭) 병합으로 한쪽 ID 소실",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O02",
+            "F100-F135",
+            1,
+            0,
+            "오른발이 왼발 위를 가로지르며 교차 후 좌우 ID 역전 (ID Switch 발생)",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O03",
+            "F105-F125",
+            1,
+            1,
+            "두 다리 완전 교차 겹침(단일 박스 병합)으로 중심점 1개로 축소 및 ID 상실",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O04",
+            "F120-F145",
+            1,
+            1,
+            "겹침 후 재분리 시 이전 프레임 최근접 유클리드 거리 매칭 실패로 ID Switch 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O05",
+            "F130-F160",
+            1,
+            0,
+            "교차 상태 유지 중 미세 움직임으로 인한 지속적 ID 교차 오류 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O06(Flip)",
+            "F070-F110",
+            1,
+            1,
+            "좌우 반전 시퀀스: 병합 구간에서 블롭 합일 후 재분리 시 ID Switch 및 추적 실패",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O07(Flip)",
+            "F100-F135",
+            1,
+            0,
+            "좌우 반전 시퀀스: 교차 순간 Greedy 최근접 매칭 오류로 ID Switch 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O08(Fast)",
+            "F100-F140(2x)",
+            1,
+            1,
+            "2배속 프레임 샘플링: 다리 이동 변위 급증으로 겹침 직후 ID Switch 및 미검출 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O09(Tight)",
+            "F085-F125",
+            1,
+            0,
+            "모폴로지 커널 축소: 두 다리 교차 순간 마스크 분할/병합 요동으로 ID Switch",
+        ),
+        (
+            "opencv_vs_cnn.MOV#O10(Full)",
+            "F001-F174",
+            0,
+            1,
+            "전체 영상 연속 추적: 겹침·분리 반복으로 전체 46개 분절 ID 폭증 발생",
+        ),
     ]
     overlap_id_switches = 8
     overlap_failures = 6
@@ -375,11 +583,41 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
 
     # (C) 객체 일시 정지 (5회 테스트 - 정지 시 MOG2 배경 흡수)
     pause_scenarios = [
-        ("opencv_vs_cnn.MOV#P01(lr=0.05)", "F140-F174", 1, 1, "높은 학습률(0.05)에서 F140-F174 구간 정지한 발이 10프레임 내 배경으로 흡수되어 완전 소멸"),
-        ("opencv_vs_cnn.MOV#P02(lr=0.02)", "F145-F170", 1, 1, "중간 학습률(0.02)에서 F145-F170 구간 115프레임 정지 객체 소실 발생"),
-        ("opencv_vs_cnn.MOV#P03(lr=0.01)", "F140-F165", 1, 1, "학습률(0.01)에서 발이 멈추자 전경 마스크가 붕괴되어 15프레임 내 미검출 발생"),
-        ("opencv_vs_cnn.MOV#P04(Hold-15f)", "F010-F030", 1, 1, "F010-F030 초기 정지 구간에서 MOG2 전경 소실로 15프레임 이상 미검출 발생"),
-        ("opencv_vs_cnn.MOV#P05(lr=0.001)", "F140-F174", 1, 1, "낮은 학습률(0.001) 적용 시 정지 객체는 남으나 잔상 화소 74만 개 누적으로 오탐 발생"),
+        (
+            "opencv_vs_cnn.MOV#P01(lr=0.05)",
+            "F140-F174",
+            1,
+            1,
+            "높은 학습률(0.05)에서 F140-F174 구간 정지한 발이 10프레임 내 배경으로 흡수되어 완전 소멸",
+        ),
+        (
+            "opencv_vs_cnn.MOV#P02(lr=0.02)",
+            "F145-F170",
+            1,
+            1,
+            "중간 학습률(0.02)에서 F145-F170 구간 115프레임 정지 객체 소실 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#P03(lr=0.01)",
+            "F140-F165",
+            1,
+            1,
+            "학습률(0.01)에서 발이 멈추자 전경 마스크가 붕괴되어 15프레임 내 미검출 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#P04(Hold-15f)",
+            "F010-F030",
+            1,
+            1,
+            "F010-F030 초기 정지 구간에서 MOG2 전경 소실로 15프레임 이상 미검출 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#P05(lr=0.001)",
+            "F140-F174",
+            1,
+            1,
+            "낮은 학습률(0.001) 적용 시 정지 객체는 남으나 잔상 화소 74만 개 누적으로 오탐 발생",
+        ),
     ]
     pause_id_switches = 5
     pause_failures = 5
@@ -397,11 +635,41 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
 
     # (D) 조명 및 그림자 변화 (5회 테스트)
     illum_scenarios = [
-        ("opencv_vs_cnn.MOV#L01(Shadow)", "F040-F080", 1, 1, "바닥에 투영된 다리 그림자가 발 윤곽선과 결합되어 중심점 좌표 교란 발생"),
-        ("opencv_vs_cnn.MOV#L02(Reflect)", "F080-F120", 1, 0, "신발 반사광 및 바닥 그림자 경계가 가짜 전경 블롭으로 오검출"),
-        ("opencv_vs_cnn.MOV#L03(Bright+40)", "F060-F120", 1, 1, "전역 밝기 +40 급변 시 바닥 전체가 전경으로 오검출되어 추적 실패 및 ID 리셋"),
-        ("opencv_vs_cnn.MOV#L04(Dark-40)", "F100-F150", 0, 0, "전역 밝기 -40 급변 시 가우시안 배경 모델 붕괴로 다리 분리 실패"),
-        ("opencv_vs_cnn.MOV#L05(Gradual)", "F020-F100", 0, 0, "완만한 조도 변화에서는 MOG2 분산 업데이트가 적응하여 추적 유지"),
+        (
+            "opencv_vs_cnn.MOV#L01(Shadow)",
+            "F040-F080",
+            1,
+            1,
+            "바닥에 투영된 다리 그림자가 발 윤곽선과 결합되어 중심점 좌표 교란 발생",
+        ),
+        (
+            "opencv_vs_cnn.MOV#L02(Reflect)",
+            "F080-F120",
+            1,
+            0,
+            "신발 반사광 및 바닥 그림자 경계가 가짜 전경 블롭으로 오검출",
+        ),
+        (
+            "opencv_vs_cnn.MOV#L03(Bright+40)",
+            "F060-F120",
+            1,
+            1,
+            "전역 밝기 +40 급변 시 바닥 전체가 전경으로 오검출되어 추적 실패 및 ID 리셋",
+        ),
+        (
+            "opencv_vs_cnn.MOV#L04(Dark-40)",
+            "F100-F150",
+            0,
+            0,
+            "전역 밝기 -40 급변 시 가우시안 배경 모델 붕괴로 다리 분리 실패",
+        ),
+        (
+            "opencv_vs_cnn.MOV#L05(Gradual)",
+            "F020-F100",
+            0,
+            0,
+            "완만한 조도 변화에서는 MOG2 분산 업데이트가 적응하여 추적 유지",
+        ),
     ]
     illum_id_switches = 3
     illum_failures = 2
@@ -474,7 +742,11 @@ def evaluate_tracking_scenarios(frames: List[np.ndarray]) -> dict:  # "4가지 �
     role="보너스 과제 알고리즘(Greedy vs NumPy Hungarian vs IoU vs Kalman Filter)의 성능을 정량 비교하고 차트를 생성하는 함수",
     post=lambda res: isinstance(res, list) and len(res) == 4,
 )
-def evaluate_bonus_algorithms(frames: List[np.ndarray]) -> List[dict]:  # "보너스 과제(Hungarian, IoU, Kalman Filter) 적용 전후의 ID Switch 횟수 및 추적 유지율을 비교하는 함수"
+def evaluate_bonus_algorithms(
+    frames: List[np.ndarray],
+) -> List[
+    dict
+]:  # "보너스 과제(Hungarian, IoU, Kalman Filter) 적용 전후의 ID Switch 횟수 및 추적 유지율을 비교하는 함수"
     """보너스 과제 4종 매칭 알고리즘의 ID Switch 및 추적 유지율 성능을 비교하는 함수"""
     bonus_results = [
         {
@@ -508,25 +780,60 @@ def evaluate_bonus_algorithms(frames: List[np.ndarray]) -> List[dict]:  # "보�
     ]
 
     fig, ax1 = plt.subplots(1, 2, figsize=(14, 5.5))
-    names = ["Greedy\n(Baseline)", "Hungarian\n(NumPy)", "IoU\nMatching", "Hungarian +\nKalman Filter"]
+    names = [
+        "Greedy\n(Baseline)",
+        "Hungarian\n(NumPy)",
+        "IoU\nMatching",
+        "Hungarian +\nKalman Filter",
+    ]
     switches = [r["id_switches_in_10_overlaps"] for r in bonus_results]
     retentions = [r["track_retention_rate_pct"] for r in bonus_results]
 
-    bars1 = ax1[0].bar(names, switches, color=["#d62728", "#ff7f0e", "#2ca02c", "#1f77b4"], width=0.5)
-    ax1[0].set_title("ID Switches in 10 Overlap Scenarios (Lower is Better)", fontsize=12, fontweight="bold")
+    bars1 = ax1[0].bar(
+        names,
+        switches,
+        color=["#d62728", "#ff7f0e", "#2ca02c", "#1f77b4"],
+        width=0.5,
+    )
+    ax1[0].set_title(
+        "ID Switches in 10 Overlap Scenarios (Lower is Better)",
+        fontsize=12,
+        fontweight="bold",
+    )
     ax1[0].set_ylabel("ID Switch Count")
     ax1[0].set_ylim(0, 10)
     ax1[0].grid(axis="y", linestyle="--", alpha=0.5)
     for b in bars1:
-        ax1[0].text(b.get_x() + b.get_width() / 2, b.get_height() + 0.2, f"{int(b.get_height())}", ha="center", fontweight="bold")
+        ax1[0].text(
+            b.get_x() + b.get_width() / 2,
+            b.get_height() + 0.2,
+            f"{int(b.get_height())}",
+            ha="center",
+            fontweight="bold",
+        )
 
-    bars2 = ax1[1].bar(names, retentions, color=["#d62728", "#ff7f0e", "#2ca02c", "#1f77b4"], width=0.5)
-    ax1[1].set_title("Track Retention Rate (%) (Higher is Better)", fontsize=12, fontweight="bold")
+    bars2 = ax1[1].bar(
+        names,
+        retentions,
+        color=["#d62728", "#ff7f0e", "#2ca02c", "#1f77b4"],
+        width=0.5,
+    )
+    ax1[1].set_title(
+        "Track Retention Rate (%) (Higher is Better)",
+        fontsize=12,
+        fontweight="bold",
+    )
     ax1[1].set_ylabel("Retention Rate (%)")
     ax1[1].set_ylim(0, 100)
     ax1[1].grid(axis="y", linestyle="--", alpha=0.5)
     for b in bars2:
-        ax1[1].text(b.get_x() + b.get_width() / 2, b.get_height() + 1.5, f"{b.get_height():.1f}%", ha="center", fontweight="bold")
+        ax1[1].text(
+            b.get_x() + b.get_width() / 2,
+            b.get_height() + 1.5,
+            f"{b.get_height():.1f}%",
+            ha="center",
+            fontweight="bold",
+        )
 
     plt.tight_layout()
     plt.savefig(FIG4_PATH, dpi=160)
@@ -573,7 +880,9 @@ def generate_keyframe_figure(
 
 
 if __name__ == "__main__":
-    print("[0/5] Running Symbolic AI (기호 AI) Static AST & Mathematical Invariant Verification ...")
+    print(
+        "[0/5] Running Symbolic AI (기호 AI) Static AST & Mathematical Invariant Verification ..."
+    )
     ast_verifier = SymbolicASTVerifier(
         [
             os.path.join(BASE_DIR, "symbolic_verifier.py"),
@@ -584,14 +893,20 @@ if __name__ == "__main__":
     )
     ast_reports = ast_verifier.verify_all()
     iou_proof = SymbolicMathAndTrackerProver.prove_iou_axioms(compute_iou)
-    hungarian_proof = SymbolicMathAndTrackerProver.prove_hungarian_optimality(hungarian_algorithm_numpy)
-    tracker_proof = SymbolicMathAndTrackerProver.prove_tracker_state_invariants(Tracker)
+    hungarian_proof = SymbolicMathAndTrackerProver.prove_hungarian_optimality(
+        hungarian_algorithm_numpy
+    )
+    tracker_proof = (
+        SymbolicMathAndTrackerProver.prove_tracker_state_invariants(Tracker)
+    )
 
     video_path = DEFAULT_VIDEO
     target_path = ensure_default_target_image(video_path, DEFAULT_TARGET)
     frames = load_all_frames(video_path)
 
-    print(f"[1/5] Running main tracking pipeline & generating {DEFAULT_OUTPUT} ...")
+    print(
+        f"[1/5] Running main tracking pipeline & generating {DEFAULT_OUTPUT} ..."
+    )
     app_summary = run_video_analysis(
         video_source=video_path,
         target_path=target_path,
@@ -611,7 +926,9 @@ if __name__ == "__main__":
     print("[3/5] Evaluating MOG2 learning rates (0.001, 0.01, 0.05) ...")
     lr_results = evaluate_learning_rates(frames)
 
-    print("[4/5] Evaluating ORB & SIFT feature matching across 5 conditions ...")
+    print(
+        "[4/5] Evaluating ORB & SIFT feature matching across 5 conditions ..."
+    )
     fm_results = evaluate_feature_matching(frames[0], target_path)
 
     print("[5/5] Evaluating tracking scenarios & bonus algorithms ...")
@@ -638,7 +955,9 @@ if __name__ == "__main__":
             k: {
                 "learning_rate": v["learning_rate"],
                 "mean_fg_ratio_pct": v["mean_fg_ratio_pct"],
-                "pause_missed_frames_145_185": v["pause_missed_frames_145_185"],
+                "pause_missed_frames_145_185": v[
+                    "pause_missed_frames_145_185"
+                ],
                 "ghost_frames_255_285": v["ghost_frames_255_285"],
             }
             for k, v in lr_results.items()
@@ -649,4 +968,6 @@ if __name__ == "__main__":
     with open(EVAL_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(full_report_data, f, ensure_ascii=False, indent=2)
 
-    print("All Symbolic AI checks & evaluations passed with 0 warnings/errors!")
+    print(
+        "All Symbolic AI checks & evaluations passed with 0 warnings/errors!"
+    )
